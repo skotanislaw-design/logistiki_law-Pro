@@ -14,6 +14,7 @@
 υπηρεσιών. Επαληθεύστε τα στο sandbox πριν την παραγωγή.
 """
 import os
+import re
 from decimal import Decimal
 from datetime import date
 from xml.sax.saxutils import escape
@@ -160,6 +161,19 @@ def _urls(settings: dict) -> dict:
     }
 
 
+def taxpayer_afm(settings: dict) -> str:
+    """Ο ΑΦΜ του φορολογουμένου που αφορά η κλήση — **μία** πηγή αλήθειας.
+
+    Όταν διαβιβάζουμε για λογαριασμό πελάτη, φορολογούμενος είναι ο πελάτης: εκδότης στο
+    `SendInvoices`, κάτοχος του MARK στο `CancelInvoice`, και λήπτης των εξόδων στο
+    `RequestDocs`. Αν τα τρία δεν συμφωνούσαν, το `RequestDocs` κατέβαζε τα παραστατικά
+    της οντότητας και τα πέταγε φιλτράροντάς τα με τον ΑΦΜ του γραφείου — προωθώντας
+    ταυτόχρονα το MARK, δηλαδή χάνοντάς τα οριστικά.
+    """
+    entity = str(settings.get("aade_entity_vat_number") or "").strip()
+    return entity or str(settings.get("afm") or "").strip()
+
+
 def _entity_params(settings: dict) -> dict:
     """`entityVatNumber` — ΑΦΜ της οντότητας για λογαριασμό της οποίας καλούμε.
 
@@ -203,8 +217,11 @@ PAYMENT_TYPE_PATTERNS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("επιταγ", "cheque", "check"), "4"),
     (("πιστωσ", "credit"), "5"),
     (("web banking", "webbanking", "e-banking", "ebanking", "internet banking"), "6"),
-    (("αλλοδαπ", "foreign", "iban ", "swift"), "2"),
+    (("αλλοδαπ", "foreign", "offshore"), "2"),
 )
+
+# IBAN: δύο γράμματα χώρας, δύο ψηφία ελέγχου, μετά ο λογαριασμός.
+IBAN_RE = re.compile(r"\b([a-z]{2})\d{2}[a-z0-9]{8,30}\b")
 
 
 def _payment_type(method) -> str:
@@ -218,6 +235,11 @@ def _payment_type(method) -> str:
     for needles, code in PAYMENT_TYPE_PATTERNS:
         if any(needle in m for needle in needles):
             return code
+    # Η λέξη «IBAN» δεν κάνει έναν λογαριασμό αλλοδαπό — οι ελληνικοί έχουν κι αυτοί IBAN.
+    # Κρίνει ο κωδικός χώρας: «IBAN GR…» είναι ημεδαπής (1), «IBAN DE…» αλλοδαπής (2).
+    found = IBAN_RE.search(m)
+    if found and found.group(1) != "gr":
+        return "2"
     return "1"
 
 
@@ -266,7 +288,7 @@ def _split_number(number: str) -> tuple[str, str]:
 
 
 def build_invoices_doc_xml(invoice: dict, client: dict, settings: dict) -> str:
-    afm = (settings.get("afm") or "").strip()
+    afm = taxpayer_afm(settings)
     if not afm:
         raise MyDataError("Συμπληρώστε το ΑΦΜ της εταιρείας στις Ρυθμίσεις πριν τη διαβίβαση στο myDATA.")
 
@@ -585,13 +607,18 @@ def next_mark_from(xml_text: str, fallback: str = "0") -> str:
         return fallback
     marks = [_text(el) for el in _find_all(root, "mark")] + [_text(el) for el in _find_all(root, "invoiceMark")]
     numeric = [int(m) for m in marks if m.isdigit()]
+    # Οι σελίδες δεν έρχονται ταξινομημένες κατά MARK: μια σελίδα με μέγιστο 150 μπορεί να
+    # έρθει μετά από μία με 200. Χωρίς αυτό, ο δείκτης πήγαινε πίσω και ο επόμενος κύκλος
+    # ξανακατέβαζε ήδη καταχωρημένα παραστατικά. Ο δείκτης είναι μονότονος εξ ορισμού.
+    if str(fallback).isdigit():
+        numeric.append(int(fallback))
     return str(max(numeric)) if numeric else fallback
 
 
 # Ανώτατος αριθμός σελίδων ανά κλήση `request_docs`. Η ΑΑΔΕ δεν δηλώνει πλήθος
 # σελίδων· το όριο υπάρχει ώστε μια ελλιπής απόκριση (ίδιο token ξανά και ξανά) να μη
 # γυρίζει ατέρμονα. Ό,τι μείνει έρχεται στον επόμενο κύκλο του Autopilot.
-MAX_DOC_PAGES = 40
+MAX_DOC_PAGES = 200
 
 
 def parse_continuation(xml_text: str) -> dict | None:
@@ -635,15 +662,22 @@ async def request_docs(settings: dict, mark: str = "0") -> tuple[list[dict], str
             raise MyDataError(f"Αδυναμία επικοινωνίας με την ΑΑΔΕ: {e}")
         _raise_for_status(resp)
 
-        for doc in parse_requested_docs(resp.text, settings.get("afm", "")):
+        for doc in parse_requested_docs(resp.text, taxpayer_afm(settings)):
             if doc["mark"] not in seen_marks:      # η ίδια σελίδα μπορεί να επαναληφθεί
                 seen_marks.add(doc["mark"])
                 expenses.append(doc)
         cursor = next_mark_from(resp.text, cursor)
 
         nxt = parse_continuation(resp.text)
-        if not nxt or nxt == page_params:
-            break                                  # τέλος, ή η ΑΑΔΕ επαναλαμβάνει token
+        if not nxt:
+            return expenses, cursor                # ολοκληρωμένη λήψη
+        if nxt == page_params:
+            raise MyDataError(
+                "Η ΑΑΔΕ επανέλαβε το ίδιο token συνέχειας στο RequestDocs — η λήψη είναι "
+                "ελλιπής. Ο δείκτης MARK μένει ως έχει και η λήψη θα επαναληφθεί στον "
+                "επόμενο κύκλο.")
         page_params = nxt
 
-    return expenses, cursor
+    raise MyDataError(
+        f"Η λήψη εξόδων από την ΑΑΔΕ ξεπέρασε τις {MAX_DOC_PAGES} σελίδες χωρίς να "
+        "ολοκληρωθεί. Ο δείκτης MARK μένει ως έχει ώστε να μη χαθούν παραστατικά.")

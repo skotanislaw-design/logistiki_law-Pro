@@ -230,8 +230,8 @@ async def test_request_docs_follows_every_page_before_advancing_the_cursor(monke
 
 
 @pytest.mark.asyncio
-async def test_request_docs_stops_if_the_service_repeats_the_same_token(monkeypatch):
-    """Άμυνα σε ελλιπή απόκριση: ίδιο token ξανά δεν πρέπει να γυρίζει ατέρμονα."""
+async def test_request_docs_fails_loudly_if_the_service_repeats_the_same_token(monkeypatch):
+    """Ίδιο token ξανά = ελλιπής λήψη. Σφάλμα, ώστε ο caller να κρατήσει τον δείκτη του."""
     page = _docs_xml(["201"], continuation=("same", "same"))
     calls = []
 
@@ -251,10 +251,10 @@ async def test_request_docs_stops_if_the_service_repeats_the_same_token(monkeypa
             return _Resp()
 
     monkeypatch.setattr(md.httpx, "AsyncClient", lambda *a, **k: _Client())
-    expenses, _ = await md.request_docs({"aade_user_id": "u", "aade_subscription_key": "k",
-                                         "afm": "123456789"}, "200")
-    assert [e["mark"] for e in expenses] == ["201"]
-    assert len(calls) == 2                             # 1η σελίδα + 1 επανάληψη, μετά stop
+    with pytest.raises(md.MyDataError, match="ελλιπής"):
+        await md.request_docs({"aade_user_id": "u", "aade_subscription_key": "k",
+                               "afm": "123456789"}, "200")
+    assert len(calls) == 2                             # 1η σελίδα + 1 επανάληψη, μετά σφάλμα
 
 
 @pytest.mark.asyncio
@@ -280,3 +280,110 @@ async def test_request_docs_passes_entity_vat_number_through(monkeypatch):
     await md.request_docs({"aade_user_id": "u", "aade_subscription_key": "k",
                            "afm": "123456789", "aade_entity_vat_number": "987654321"}, "300")
     assert seen["entityVatNumber"] == "987654321"
+
+
+# ------------------------------------- ευρήματα review: συνέπεια ΑΦΜ & δείκτη ---
+
+def test_taxpayer_afm_is_the_firm_when_no_entity_is_set():
+    assert md.taxpayer_afm({"afm": "123456789"}) == "123456789"
+    assert md.taxpayer_afm({"afm": "123456789", "aade_entity_vat_number": "  "}) == "123456789"
+
+
+def test_taxpayer_afm_is_the_entity_when_acting_for_a_client():
+    assert md.taxpayer_afm({"afm": "123456789", "aade_entity_vat_number": "987654321"}) == "987654321"
+
+
+def test_issuer_in_the_xml_is_the_taxpayer_not_the_accounting_firm():
+    settings = {"afm": "123456789", "aade_entity_vat_number": "987654321",
+                "income_classification_type": "E3_561_001",
+                "income_classification_category": "category1_3"}
+    invoice = {"number": "ΤΠΥ-1", "date": "2026-03-01", "payment_method": "Μετρητά",
+               "line_items": [{"description": "Υπηρεσίες", "quantity": 1,
+                               "unit_price": 100, "vat_rate": 24}]}
+    xml = md.build_invoices_doc_xml(invoice, {"name": "Πελάτης ΑΕ", "afm": "111222333",
+                                              "client_type": "company"}, settings)
+    assert "<issuer><vatNumber>987654321</vatNumber>" in xml
+
+
+@pytest.mark.asyncio
+async def test_incoming_expenses_are_filtered_by_the_entity_afm(monkeypatch):
+    """Το φίλτρο πρέπει να δείχνει στον ίδιο φορολογούμενο με την κλήση."""
+    xml = ("<RequestedDoc><invoice><mark>501</mark>"
+           "<issuer><vatNumber>555444333</vatNumber><name>Προμηθευτής</name></issuer>"
+           "<counterpart><vatNumber>987654321</vatNumber></counterpart>"
+           "<invoiceHeader><issueDate>2026-03-01</issueDate><invoiceType>2.1</invoiceType></invoiceHeader>"
+           "<invoiceDetails><vatCategory>1</vatCategory></invoiceDetails>"
+           "<invoiceSummary><totalNetValue>100.00</totalNetValue><totalVatAmount>24.00</totalVatAmount>"
+           "<totalGrossValue>124.00</totalGrossValue></invoiceSummary></invoice></RequestedDoc>")
+
+    class _Resp:
+        status_code = 200
+        text = xml
+
+    class _Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, headers=None, params=None):
+            return _Resp()
+
+    monkeypatch.setattr(md.httpx, "AsyncClient", lambda *a, **k: _Client())
+    expenses, cursor = await md.request_docs(
+        {"aade_user_id": "u", "aade_subscription_key": "k",
+         "afm": "123456789", "aade_entity_vat_number": "987654321"}, "500")
+    assert [e["mark"] for e in expenses] == ["501"]
+    assert cursor == "501"
+
+
+def test_mark_cursor_never_moves_backwards():
+    page_high = "<d><invoice><mark>200</mark></invoice></d>"
+    page_low = "<d><invoice><mark>150</mark></invoice></d>"
+    cursor = md.next_mark_from(page_high, "0")
+    assert cursor == "200"
+    assert md.next_mark_from(page_low, cursor) == "200"
+    assert md.next_mark_from("<d/>", cursor) == "200"
+
+
+@pytest.mark.asyncio
+async def test_exhausting_the_page_limit_raises_instead_of_advancing(monkeypatch):
+    counter = {"n": 0}
+
+    class _Resp:
+        status_code = 200
+
+        def __init__(self, n):
+            self.text = (f"<RequestedDoc><continuationToken>"
+                         f"<nextPartitionKey>p{n}</nextPartitionKey>"
+                         f"<nextRowKey>r{n}</nextRowKey></continuationToken></RequestedDoc>")
+
+    class _Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, headers=None, params=None):
+            counter["n"] += 1
+            return _Resp(counter["n"])
+
+    monkeypatch.setattr(md.httpx, "AsyncClient", lambda *a, **k: _Client())
+    monkeypatch.setattr(md, "MAX_DOC_PAGES", 5)
+    with pytest.raises(md.MyDataError, match="σελίδες"):
+        await md.request_docs({"aade_user_id": "u", "aade_subscription_key": "k",
+                               "afm": "123456789"}, "0")
+    assert counter["n"] == 5
+
+
+@pytest.mark.parametrize("text,code", [
+    ("Τραπεζική κατάθεση σε IBAN GR1601101250000000012300695", "1"),
+    ("Κατάθεση σε IBAN DE89370400440532013000", "2"),
+    ("Λογαριασμός αλλοδαπής", "2"),
+    ("swift", "1"),
+])
+def test_iban_country_decides_domestic_vs_foreign(text, code):
+    """Η λέξη «IBAN» δεν κάνει τον λογαριασμό αλλοδαπό — οι ελληνικοί έχουν κι αυτοί IBAN."""
+    assert md._payment_type(text) == code
