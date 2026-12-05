@@ -11,6 +11,10 @@ import { TwoFactorSettings } from "@/components/TwoFactorSettings";
 import { BankConnection } from "@/components/BankConnection";
 import { toast } from "sonner";
 
+// Συντελεστές του πίνακα 8.4 της ΑΑΔΕ — η επιλογή κατηγορίας προσυμπληρώνει τον συντελεστή,
+// ώστε οι δύο τιμές να μη φεύγουν ασύμφωνες (το myDATA δεν θα το απορρίψει).
+const WITHHOLDING_RATES = { "2": 0.20, "3": 0.20, "4": 0.03, "7": 0.08, "10": 0.15 };
+
 export default function Settings() {
   const [form, setForm] = useState(null);
   const [testingEmail, setTestingEmail] = useState(false);
@@ -245,6 +249,48 @@ export default function Settings() {
             διαβιβάζει για πελάτη του (πεδίο <code>entityVatNumber</code>, §4.2.5–4.2.7 της ΑΑΔΕ).
             Αν μείνει κενό, τα δεδομένα καταχωρούνται στον ΑΦΜ της δικής σας εγγραφής.
           </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2">
+            <Label className="flex items-center gap-2">
+              <input type="checkbox" checked={!!form.withholding_enabled}
+                onChange={(e) => setForm({ ...form, withholding_enabled: e.target.checked })}
+                data-testid="settings-withholding-enabled" />
+              Παρακράτηση φόρου στις αμοιβές
+            </Label>
+          </div>
+          <div>
+            <Label>Κατηγορία παρακράτησης <span className="text-muted-foreground font-normal">(πίν. 8.4 ΑΑΔΕ)</span></Label>
+            <Select value={form.withholding_category || "3"}
+              onValueChange={(v) => setForm({ ...form, withholding_category: v, withholding_rate: WITHHOLDING_RATES[v] ?? form.withholding_rate })}>
+              <SelectTrigger className="mt-1.5" data-testid="settings-withholding-category"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="3">3 — Αμοιβές Συμβουλών Διοίκησης (20%)</SelectItem>
+                <SelectItem value="10">10 — Προκαταβλητέος Φόρος Αμοιβών Δικηγόρων (15%)</SelectItem>
+                <SelectItem value="2">2 — Δικαιώματα / royalties (20%)</SelectItem>
+                <SelectItem value="7">7 — Παροχή Υπηρεσιών (8%)</SelectItem>
+                <SelectItem value="4">4 — Τεχνικά Έργα (3%)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>Συντελεστής</Label>
+            <Input type="number" step="0.01" min="0" max="1" className="mt-1.5"
+              value={form.withholding_rate ?? 0.2}
+              onChange={(e) => setForm({ ...form, withholding_rate: parseFloat(e.target.value) })}
+              data-testid="settings-withholding-rate" />
+            <p className="text-[11px] text-muted-foreground/70 mt-1.5">
+              Ως δεκαδικό: 0.20 = 20%. Πρέπει να συμφωνεί με την κατηγορία — αλλιώς η ΑΑΔΕ το δέχεται
+              σιωπηλά και το λάθος φαίνεται σε έλεγχο. Η επιλογή κατηγορίας τον προσυμπληρώνει.
+            </p>
+          </div>
+          <div>
+            <Label>Ελάχιστη καθαρή αξία για παρακράτηση (€)</Label>
+            <Input type="number" step="1" min="0" className="mt-1.5"
+              value={form.withholding_min_net ?? 300}
+              onChange={(e) => setForm({ ...form, withholding_min_net: parseFloat(e.target.value) })}
+              data-testid="settings-withholding-min-net" />
+          </div>
         </div>
         <Button variant="outline" size="sm" onClick={testAade} disabled={testingAade} data-testid="settings-test-aade-button">
           {testingAade ? "Έλεγχος..." : "Δοκιμή σύνδεσης ΑΑΔΕ"}
