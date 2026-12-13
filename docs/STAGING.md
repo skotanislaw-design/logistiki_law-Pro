@@ -27,7 +27,7 @@ docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --bui
 ```
 
 Ανοίξτε **http://localhost:8081** και συνδεθείτε με `ADMIN_EMAIL` / `ADMIN_PASSWORD` από το
-`.env.staging` (προεπιλογή: `admin@staging.test` / `Staging-Test-2026!`).
+`.env.staging` (προεπιλογή: `admin@staging.example.com` / `Staging-Test-2026!`).
 
 ### Απομακρυσμένος server
 
