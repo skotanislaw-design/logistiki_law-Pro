@@ -90,6 +90,7 @@ async def _execute_create_grammatio(action: dict, user: dict):
     court_type = action.get("court_type") or ""
     procedure = action.get("procedure") or ""
     amount = float(action.get("reference_amount") or 0)
+    found = None
     if amount <= 0:
         found = next((r for r in GRAMMATIA_REFERENCE if court_type.lower() in r["court_type"].lower() or r["court_type"].lower() in court_type.lower()), None)
         if found:
@@ -98,8 +99,11 @@ async def _execute_create_grammatio(action: dict, user: dict):
             procedure = procedure or found["procedure"]
         else:
             return None, f"Δεν βρήκα «{court_type}» στον πίνακα αναφοράς. Πες μου το δικαστήριο (π.χ. Ειρηνοδικείο, Μονομελές Πρωτοδικείο, Εφετείο) ή το ποσό."
-    contributions = round(amount * 0.12, 2)
-    vat = round(amount * 0.24, 2)
+    from court_fees import grammatio_breakdown
+    dues_ref = found["contributions"] if found else None
+    contributions = round(dues_ref, 2) if dues_ref is not None else round(amount * 0.12, 2)
+    bd = grammatio_breakdown(amount, contributions)
+    vat, stamp, oga = float(bd["vat"]), float(bd["stamp"]), float(bd["oga"])
     g = Grammatio(
         case_id=case["id"] if isinstance(case.get("id"), str) else str(case["_id"]),
         case_title=case.get("title", ""),
@@ -110,7 +114,9 @@ async def _execute_create_grammatio(action: dict, user: dict):
         reference_amount=amount,
         contributions_amount=contributions,
         vat_amount=vat,
-        total=round(amount + contributions + vat, 2),
+        stamp_amount=stamp,
+        oga_amount=oga,
+        total=round(amount + contributions + vat + stamp + oga, 2),
         created_by=user["email"],
     )
     g.firm_id = firm_id_for(user)
@@ -123,7 +129,7 @@ async def _execute_create_grammatio(action: dict, user: dict):
     reply = (
         f"✅ Ετοίμασα το γραμμάτιο **{created.number}** για την υπόθεση **{case['number']} — {case['title']}**:\n"
         f"• {court_type}{' — ' + procedure if procedure else ''}\n"
-        f"• Αμοιβή αναφοράς: {_fmt(amount)} · Εισφορές: {_fmt(contributions)} · ΦΠΑ: {_fmt(vat)} · Σύνολο: {_fmt(created.total)}\n"
+        f"• Αμοιβή αναφοράς: {_fmt(amount)} · Εισφορές: {_fmt(contributions)} · ΦΠΑ: {_fmt(vat)} · Χαρτόσημο+ΟΓΑ: {_fmt(stamp + oga)} · Σύνολο: {_fmt(created.total)}\n"
         f"Είναι ΠΡΟΣΧΕΔΙΟ — για την έκδοση χρειάζεται η επιβεβαίωσή σου (Γραμμάτια → Έκδοση, μέσω portal.olomeleia.gr)."
     )
     return created, reply
