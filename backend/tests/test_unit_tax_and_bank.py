@@ -21,7 +21,7 @@ def test_invoice_totals_mixed_vat():
 
 def test_progressive_tax_brackets():
     assert calculate_progressive_tax(10000) == 900
-    assert calculate_progressive_tax(20000) == 900 + 2200
+    assert calculate_progressive_tax(20000) == 900 + 2000  # 20% στο 2ο κλιμάκιο (2026)
 
 
 def test_payroll_net_is_below_gross():
