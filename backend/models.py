@@ -195,6 +195,8 @@ class Grammatio(BaseDocument):
     reference_amount: float
     contributions_amount: float = 0
     vat_amount: float = 0
+    stamp_amount: float = 0   # χαρτόσημο 2,4% επί αμοιβής αναφοράς
+    oga_amount: float = 0     # ΟΓΑ 20% επί του χαρτοσήμου
     total: float = 0
     status: Literal["draft", "issued", "cancelled"] = "draft"
     portal_ref: str = ""

@@ -193,7 +193,10 @@ def test_grammatio_breakdown_known_row():
     # Μονομελές Πρωτοδικείο — Παράσταση-Προτάσεις: 219 + 27 εισφορές
     b = grammatio_breakdown(219, 27)
     assert b["vat"] == Decimal("52.56")
-    assert b["total_payable"] == Decimal("298.56")
+    assert b["stamp"] == Decimal("5.26")     # 2,4% × 219 = 5,256
+    assert b["oga"] == Decimal("1.05")       # 20% × 5,26 = 1,052
+    # 219 + 52,56 + 27 + 5,26 + 1,05
+    assert b["total_payable"] == Decimal("304.87")
     assert b["prepaid_tax"] == Decimal("32.85")
     assert b["lawyer_net"] == Decimal("159.15")
 
@@ -205,3 +208,29 @@ def test_court_fee_table_is_consistent():
     assert all(r["fee"] > 0 and 0 < r["dues"] < r["fee"] for r in GRAMMATIA_TABLE)
     row = next(r for r in GRAMMATIA_TABLE if r["key"] == "pn_mon_efeteio_kak")
     assert (row["fee"], row["dues"]) == (750, 89)
+
+
+@pytest.fixture()
+def client():
+    import server
+    from fastapi.testclient import TestClient
+    with TestClient(server.app, base_url="https://testserver") as c:
+        c.post("/api/auth/register",
+               json={"email": "stamp@example.gr", "password": "Str0ngPass!", "name": "Γραμματεία"})
+        yield c
+
+
+def test_grammatio_api_total_includes_stamp_and_oga(client):
+    r = client.post("/api/grammatia", json={
+        "court_type": "Μονομελές Πρωτοδικείο", "procedure": "Παράσταση-Προτάσεις",
+        "reference_amount": 219.0, "contributions_amount": 27.0, "vat_amount": 52.56,
+        "stamp_amount": 5.26, "oga_amount": 1.05,
+    })
+    assert r.status_code == 200, r.text
+    assert r.json()["total"] == 304.87
+
+
+def test_reference_table_exposes_stamp_per_row(client):
+    rows = client.get("/api/grammatia/reference/table").json()
+    row = next(x for x in rows if x["key"] == "mon_parastasi_protaseis")
+    assert (row["amount"], row["contributions"], row["vat"], row["stamp"], row["oga"]) == (219.0, 27.0, 52.56, 5.26, 1.05)

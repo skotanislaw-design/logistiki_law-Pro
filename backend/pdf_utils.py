@@ -260,6 +260,8 @@ def build_grammatio_pdf(grammatio: dict, settings: dict) -> bytes:
         [_p("Αμοιβή αναφοράς", 9.5), _p(_money(grammatio.get("reference_amount")), 9.5, align=2)],
         [_p("Εισφορές (ΔΣ/ΕΦΚΑ/Διανεμητικός)", 9.5), _p(_money(grammatio.get("contributions_amount")), 9.5, align=2)],
         [_p("ΦΠΑ 24% επί αμοιβής", 9.5), _p(_money(grammatio.get("vat_amount")), 9.5, align=2)],
+        [_p("Χαρτόσημο 2,4%", 9.5), _p(_money(grammatio.get("stamp_amount")), 9.5, align=2)],
+        [_p("ΟΓΑ 20% επί χαρτοσήμου", 9.5), _p(_money(grammatio.get("oga_amount")), 9.5, align=2)],
         [_p("ΣΥΝΟΛΟ ΓΡΑΜΜΑΤΙΟΥ", 10.5, bold=True, color=NAVY), _p(_money(grammatio.get("total")), 11, bold=True, color=GOLD, align=2)],
     ]
     amounts = Table(amount_rows, colWidths=[120 * mm, 46 * mm])

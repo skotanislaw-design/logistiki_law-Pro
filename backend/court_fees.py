@@ -119,19 +119,26 @@ PARAVOLA_CATALOG: List[Dict[str, Any]] = [
 def grammatio_breakdown(fee, dues=0) -> Dict[str, Any]:
     """Ανάλυση γραμματίου.
 
-    Πληρωτέο = Αμοιβή αναφοράς + ΦΠΑ 24% + πάγιες εισφορές.
+    Πληρωτέο = Αμοιβή αναφοράς + ΦΠΑ 24% + πάγιες εισφορές + χαρτόσημο 2,4% + ΟΓΑ 20% επί του χαρτοσήμου.
     Από την αμοιβή παρακρατείται 15% προκαταβλητέος φόρος και οι εισφορές·
     το υπόλοιπο αποδίδεται στον δικηγόρο.
     """
     fee, dues = _d(fee), _d(dues)
     vat = _money(fee * VAT_RATE)
     prepaid_tax = _money(fee * GRAMMATIO_PREPAID_TAX_RATE)
+    # Χαρτόσημο ΜΟΝΟ στο γραμμάτιο (παράσταση δικηγόρου), όχι στην αμοιβή τιμολογίου·
+    # οι «πάγιες εισφορές» του πίνακα ΔΕΝ το περιλαμβάνουν (Skoty, 13.12.2026).
+    stamp = _money(fee * STAMP_DUTY_RATE)
+    oga = _money(stamp * OGA_ON_STAMP_RATE)
     return {
         "reference_fee": _money(fee),
         "vat": vat,
         "contributions": _money(dues),
+        "stamp": stamp,
+        "oga": oga,
         "prepaid_tax": prepaid_tax,
-        "total_payable": _money(fee + vat + dues),
+        "total_payable": _money(fee + vat + dues + stamp + oga),
+        # Το χαρτόσημο/ΟΓΑ δεν είναι έσοδο του δικηγόρου: δεν επηρεάζουν το net.
         "lawyer_net": _money(fee - prepaid_tax - dues),
     }
 

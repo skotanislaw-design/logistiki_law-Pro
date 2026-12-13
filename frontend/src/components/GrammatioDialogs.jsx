@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Warning, ArrowSquareOut } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
-const EMPTY = { court_type: "", procedure: "", reference_amount: 0, contributions_amount: 0, vat_amount: 0, client_id: "", client_name: "", notes: "" };
+const EMPTY = { court_type: "", procedure: "", reference_amount: 0, contributions_amount: 0, vat_amount: 0, stamp_amount: 0, oga_amount: 0, client_id: "", client_name: "", notes: "" };
 
 export function GrammatioFormDialog({ open, onOpenChange, onSaved, caseInfo }) {
   const [reference, setReference] = useState([]);
@@ -32,10 +32,10 @@ export function GrammatioFormDialog({ open, onOpenChange, onSaved, caseInfo }) {
     if (!ref) return;
     const vat = ref.vat ?? Math.round(ref.amount * 0.24 * 100) / 100;
     const contrib = ref.contributions ?? 0;
-    setForm({ ...form, court_type: ref.court_type, procedure: ref.procedure, reference_amount: ref.amount, vat_amount: vat, contributions_amount: contrib });
+    setForm({ ...form, court_type: ref.court_type, procedure: ref.procedure, reference_amount: ref.amount, vat_amount: vat, contributions_amount: contrib, stamp_amount: ref.stamp ?? 0, oga_amount: ref.oga ?? 0 });
   };
 
-  const total = Math.round((Number(form.reference_amount || 0) + Number(form.contributions_amount || 0) + Number(form.vat_amount || 0)) * 100) / 100;
+  const total = Math.round((Number(form.reference_amount || 0) + Number(form.contributions_amount || 0) + Number(form.vat_amount || 0) + Number(form.stamp_amount || 0) + Number(form.oga_amount || 0)) * 100) / 100;
 
   const save = async () => {
     if (!form.court_type) return toast.error("Επιλέξτε δικαστήριο/διαδικασία");
@@ -47,6 +47,8 @@ export function GrammatioFormDialog({ open, onOpenChange, onSaved, caseInfo }) {
         reference_amount: Number(form.reference_amount),
         contributions_amount: Number(form.contributions_amount || 0),
         vat_amount: Number(form.vat_amount || 0),
+        stamp_amount: Number(form.stamp_amount || 0),
+        oga_amount: Number(form.oga_amount || 0),
         case_id: caseInfo?.id || "",
         case_title: caseInfo?.title || "",
       };
@@ -92,7 +94,7 @@ export function GrammatioFormDialog({ open, onOpenChange, onSaved, caseInfo }) {
               <Label>Αμοιβή αναφοράς (€)</Label>
               <Input type="number" step="0.01" value={form.reference_amount} onChange={(e) => {
                 const v = Number(e.target.value);
-                setForm({ ...form, reference_amount: v, vat_amount: Math.round(v * 24) / 100 });
+                setForm({ ...form, reference_amount: v, vat_amount: Math.round(v * 24) / 100, stamp_amount: Math.round(v * 2.4) / 100, oga_amount: Math.round(Math.round(v * 2.4) * 0.2) / 100 });
               }} className="mt-1.5" data-testid="grammatio-amount-input" />
             </div>
             <div>
@@ -102,6 +104,16 @@ export function GrammatioFormDialog({ open, onOpenChange, onSaved, caseInfo }) {
             <div>
               <Label>ΦΠΑ 24% (€)</Label>
               <Input type="number" step="0.01" value={form.vat_amount} onChange={(e) => setForm({ ...form, vat_amount: e.target.value })} className="mt-1.5" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Χαρτόσημο 2,4% (€)</Label>
+              <Input type="number" step="0.01" value={form.stamp_amount} onChange={(e) => setForm({ ...form, stamp_amount: e.target.value })} className="mt-1.5" />
+            </div>
+            <div>
+              <Label>ΟΓΑ 20% επί χαρτοσήμου (€)</Label>
+              <Input type="number" step="0.01" value={form.oga_amount} onChange={(e) => setForm({ ...form, oga_amount: e.target.value })} className="mt-1.5" />
             </div>
           </div>
           <div>

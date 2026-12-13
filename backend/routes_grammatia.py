@@ -19,7 +19,10 @@ router = APIRouter(prefix="/grammatia", tags=["grammatia"])
 # contributions (πάγιες εισφορές) και vat (24%) ώστε να μη τα υπολογίζει ο browser.
 GRAMMATIA_REFERENCE = [
     {"key": r["key"], "court_type": r["court"], "procedure": r["act"], "amount": float(r["fee"]),
-     "contributions": float(r["dues"]), "vat": float(grammatio_breakdown(r["fee"], r["dues"])["vat"])}
+     "contributions": float(r["dues"]),
+     "vat": float(grammatio_breakdown(r["fee"], r["dues"])["vat"]),
+     "stamp": float(grammatio_breakdown(r["fee"], r["dues"])["stamp"]),
+     "oga": float(grammatio_breakdown(r["fee"], r["dues"])["oga"])}
     for r in GRAMMATIA_TABLE
 ]
 
@@ -68,7 +71,7 @@ async def create_grammatio(payload: Grammatio, user: dict = Depends(get_current_
     payload.number = await _next_number(firm_id_for(user))
     payload.created_by = user["email"]
     payload.vat_amount = round(payload.vat_amount, 2)
-    payload.total = round(payload.reference_amount + payload.contributions_amount + payload.vat_amount, 2)
+    payload.total = round(payload.reference_amount + payload.contributions_amount + payload.vat_amount + payload.stamp_amount + payload.oga_amount, 2)
     result = await db.grammatia.insert_one(payload.to_mongo())
     doc = await db.grammatia.find_one(tenant_query(user, {"_id": result.inserted_id}))
     if payload.case_id:
@@ -84,7 +87,7 @@ async def update_grammatio(gid: str, payload: Grammatio, user: dict = Depends(ge
     if doc.get("status") == "issued":
         raise HTTPException(status_code=400, detail="Δεν επιτρέπεται επεξεργασία εκδοθέντος γραμματίου")
     data = payload.model_dump(exclude={"id", "number", "created_at", "created_by", "status", "issued_at", "invoice_id", "firm_id"})
-    data["total"] = round(payload.reference_amount + payload.contributions_amount + payload.vat_amount, 2)
+    data["total"] = round(payload.reference_amount + payload.contributions_amount + payload.vat_amount + payload.stamp_amount + payload.oga_amount, 2)
     await db.grammatia.update_one(tenant_query(user, {"_id": ObjectId(gid)}), {"$set": data})
     doc = await db.grammatia.find_one(tenant_query(user, {"_id": ObjectId(gid)}))
     return Grammatio.from_mongo(doc)
