@@ -10,7 +10,7 @@ Web εφαρμογή λογιστικής και νομικής διαχείρι
 | Στρώμα | Τεχνολογία | Μέγεθος |
 |---|---|---|
 | Backend | FastAPI + Motor (MongoDB), APScheduler | 41 αρχεία Python, ~6.250 γραμμές, 31 routers |
-| Frontend | React 19 (CRA + craco), Tailwind, shadcn/ui, PWA | 27 σελίδες, 50+ components |
+| Frontend | React 19 (Vite), Tailwind, shadcn/ui, PWA | 27 σελίδες, 50+ components |
 | Υποδομή | docker-compose (mongo, backend, frontend, backup) | |
 | Εξωτερικά | ΑΑΔΕ myDATA REST, Stripe, SMTP, Emergent LLM/Storage | |
 
