@@ -139,3 +139,69 @@ def test_breakdown_uses_same_scale_as_payroll():
     assert [b["rate"] for b in income_tax_breakdown(70_000)] == [0.09, 0.20, 0.26, 0.34, 0.39, 0.44]
     assert sum(b["tax"] for b in income_tax_breakdown(70_000)) == pytest.approx(calculate_progressive_tax(70_000))
     assert tax_utils.TAX_BRACKETS[-1][1] == 0.44
+
+
+# ---------------------------------------------------------------- εισφορές μισθωτών
+def test_employee_employer_rates_are_sum_of_components():
+    from tax_utils import (EMPLOYEE_EFKA_COMPONENTS, EMPLOYER_EFKA_COMPONENTS,
+                           EMPLOYEE_EFKA_RATE, EMPLOYER_EFKA_RATE)
+    # Κύρια σύνταξη: 20% συνολικά = 6,67 + 13,33 (ypergasias.gov.gr, ν.5293/2026)
+    assert round(EMPLOYEE_EFKA_COMPONENTS["kyria"] + EMPLOYER_EFKA_COMPONENTS["kyria"], 4) == 0.20
+    # Επικουρική: 6% συνολικά, μοιρασμένη 3+3
+    assert EMPLOYEE_EFKA_COMPONENTS["epikouriki"] == EMPLOYER_EFKA_COMPONENTS["epikouriki"] == 0.03
+    # Ανεργία: 2,40% συνολικά = 1,2 + 1,2 (άρθρο 5 ν.4997/2022)
+    assert round(EMPLOYEE_EFKA_COMPONENTS["anergia"] + EMPLOYER_EFKA_COMPONENTS["anergia"], 4) == 0.024
+    assert EMPLOYEE_EFKA_RATE == 0.1387
+    assert EMPLOYER_EFKA_RATE == 0.2229
+
+
+# ---------------------------------------------------------------- προκαταβολή
+def test_prepayment_cut_to_50_applies_from_tax_year_2027_only():
+    """ν.5355/2026 άρθρο 12 + άρθρο 53 §6: 55%→50% για την προκαταβολή που βεβαιώνεται
+    με την πράξη προσδιορισμού του φορολογικού έτους 2027 και μετά. Άρα για εισοδήματα 2026
+    (δήλωση 2027) ισχύει ακόμη 55%· το estimate_year δεν έχει προεπιλογή, ώστε να
+    επιλέγεται συνειδητά."""
+    base = estimate_year(40000, 3940.68, prepayment_rate=0.55)
+    cut = estimate_year(40000, 3940.68, prepayment_rate=0.50)
+    assert base["prepayment"] == 4158.09  # 7560.17 × 55%
+    assert cut["prepayment"] == 3780.09
+
+
+# ---------------------------------------------------------------- γραμμάτια / χαρτόσημο
+def test_stamp_and_oga_on_fee_1000():
+    from court_fees import stamp_breakdown
+    from decimal import Decimal
+    r = stamp_breakdown(1000)
+    assert r["stamp"] == Decimal("24.00")        # 2,4% × 1.000
+    assert r["oga"] == Decimal("4.80")           # 20% × 24
+    assert r["subtotal"] == Decimal("1028.80")
+    assert r["vat"] == Decimal("240.00")         # ΦΠΑ μόνο επί αμοιβής
+    assert r["total"] == Decimal("1268.80")
+
+
+def test_stamp_off_means_no_stamp_or_oga():
+    from court_fees import stamp_breakdown
+    from decimal import Decimal
+    r = stamp_breakdown(500, apply_stamp=False)
+    assert r["stamp"] == r["oga"] == Decimal("0.00")
+    assert r["total"] == Decimal("620.00")
+
+
+def test_grammatio_breakdown_known_row():
+    from court_fees import grammatio_breakdown
+    from decimal import Decimal
+    # Μονομελές Πρωτοδικείο — Παράσταση-Προτάσεις: 219 + 27 εισφορές
+    b = grammatio_breakdown(219, 27)
+    assert b["vat"] == Decimal("52.56")
+    assert b["total_payable"] == Decimal("298.56")
+    assert b["prepaid_tax"] == Decimal("32.85")
+    assert b["lawyer_net"] == Decimal("159.15")
+
+
+def test_court_fee_table_is_consistent():
+    from court_fees import GRAMMATIA_TABLE
+    keys = [r["key"] for r in GRAMMATIA_TABLE]
+    assert len(keys) == len(set(keys)) == 58
+    assert all(r["fee"] > 0 and 0 < r["dues"] < r["fee"] for r in GRAMMATIA_TABLE)
+    row = next(r for r in GRAMMATIA_TABLE if r["key"] == "pn_mon_efeteio_kak")
+    assert (row["fee"], row["dues"]) == (750, 89)

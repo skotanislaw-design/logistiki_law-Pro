@@ -30,8 +30,8 @@ export function GrammatioFormDialog({ open, onOpenChange, onSaved, caseInfo }) {
   const pickReference = (key) => {
     const ref = reference[Number(key)];
     if (!ref) return;
-    const vat = Math.round(ref.amount * 0.24 * 100) / 100;
-    const contrib = Math.round(ref.amount * 0.12 * 100) / 100;
+    const vat = ref.vat ?? Math.round(ref.amount * 0.24 * 100) / 100;
+    const contrib = ref.contributions ?? 0;
     setForm({ ...form, court_type: ref.court_type, procedure: ref.procedure, reference_amount: ref.amount, vat_amount: vat, contributions_amount: contrib });
   };
 
@@ -92,7 +92,7 @@ export function GrammatioFormDialog({ open, onOpenChange, onSaved, caseInfo }) {
               <Label>Αμοιβή αναφοράς (€)</Label>
               <Input type="number" step="0.01" value={form.reference_amount} onChange={(e) => {
                 const v = Number(e.target.value);
-                setForm({ ...form, reference_amount: v, vat_amount: Math.round(v * 24) / 100, contributions_amount: Math.round(v * 12) / 100 });
+                setForm({ ...form, reference_amount: v, vat_amount: Math.round(v * 24) / 100 });
               }} className="mt-1.5" data-testid="grammatio-amount-input" />
             </div>
             <div>

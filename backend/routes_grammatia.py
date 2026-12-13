@@ -10,23 +10,17 @@ from auth import get_current_user
 from tenant import tenant_query, firm_id_for
 from models import Grammatio, Invoice, InvoiceLineItem
 from routes_cases import log_case_event
+from court_fees import GRAMMATIA_TABLE, grammatio_breakdown, stamp_breakdown, find_paravola
 
 router = APIRouter(prefix="/grammatia", tags=["grammatia"])
 
+# Πίνακας αναφοράς από το court_fees (πηγή: παραστατικό Δικηγορικού Συλλόγου, βλ. court_fees.py).
+# Το σχήμα court_type/procedure/amount διατηρείται για το frontend· προστίθενται
+# contributions (πάγιες εισφορές) και vat (24%) ώστε να μη τα υπολογίζει ο browser.
 GRAMMATIA_REFERENCE = [
-    {"court_type": "Ειρηνοδικείο", "procedure": "Μικροδιαφορές", "amount": 64.0},
-    {"court_type": "Ειρηνοδικείο", "procedure": "Τακτική διαδικασία", "amount": 107.0},
-    {"court_type": "Μονομελές Πρωτοδικείο", "procedure": "Τακτική διαδικασία", "amount": 187.0},
-    {"court_type": "Μονομελές Πρωτοδικείο", "procedure": "Ασφαλιστικά μέτρα", "amount": 161.0},
-    {"court_type": "Πολυμελές Πρωτοδικείο", "procedure": "Τακτική διαδικασία", "amount": 342.0},
-    {"court_type": "Μονομελές Εφετείο", "procedure": "Έφεση", "amount": 288.0},
-    {"court_type": "Τριμελές Εφετείο", "procedure": "Έφεση", "amount": 395.0},
-    {"court_type": "Άρειος Πάγος", "procedure": "Αναίρεση", "amount": 620.0},
-    {"court_type": "Συμβούλιο της Επικρατείας", "procedure": "Αίτηση ακύρωσης", "amount": 620.0},
-    {"court_type": "Διοικητικό Πρωτοδικείο", "procedure": "Προσφυγή", "amount": 161.0},
-    {"court_type": "Διοικητικό Εφετείο", "procedure": "Έφεση", "amount": 288.0},
-    {"court_type": "Πλημμελειοδικείο", "procedure": "Ποινική υπεράσπιση", "amount": 149.0},
-    {"court_type": "Εξωδικαστικές ενέργειες", "procedure": "Σύνταξη/κατάθεση δικογράφου", "amount": 107.0},
+    {"key": r["key"], "court_type": r["court"], "procedure": r["act"], "amount": float(r["fee"]),
+     "contributions": float(r["dues"]), "vat": float(grammatio_breakdown(r["fee"], r["dues"])["vat"])}
+    for r in GRAMMATIA_TABLE
 ]
 
 
@@ -46,6 +40,19 @@ class IssuePayload(BaseModel):
 @router.get("/reference/table")
 async def reference_table(user: dict = Depends(get_current_user)):
     return GRAMMATIA_REFERENCE
+
+
+@router.get("/stamp")
+async def stamp_calc(fee: float, apply_stamp: bool = True, user: dict = Depends(get_current_user)):
+    """Αμοιβή + χαρτόσημο 2,4% + ΟΓΑ 20% + ΦΠΑ (μόνο επί αμοιβής)."""
+    if fee < 0:
+        raise HTTPException(status_code=400, detail="Μη έγκυρη αμοιβή")
+    return {k: float(v) for k, v in stamp_breakdown(fee, apply_stamp).items()}
+
+
+@router.get("/paravola-catalog")
+async def paravola_catalog(q: str = "", user: dict = Depends(get_current_user)):
+    return find_paravola(q)
 
 
 @router.get("")
