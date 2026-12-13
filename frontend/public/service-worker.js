@@ -1,5 +1,7 @@
 // Nomos One — Service Worker (offline shell)
-const CACHE = "nomos-one-v1";
+// v2: η μετάβαση σε Vite άλλαξε τις διαδρομές των assets (/static -> /assets). Νέο όνομα = ο
+// παλιός service worker σβήνει την παλιά cache στο activate, ώστε να μη μείνουν παλιά shell.
+const CACHE = "nomos-one-v2";
 const APP_SHELL = [
   "/",
   "/manifest.json",

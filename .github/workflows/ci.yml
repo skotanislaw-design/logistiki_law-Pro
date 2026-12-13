@@ -46,7 +46,7 @@ jobs:
       # κάποιες καρφωμένες εκδόσεις ήταν ακριβώς οι ευάλωτες. Το φράγμα μετατρέπει το
       # «τα διορθώσαμε κάποτε» σε «θα το μάθουμε όταν ξαναεμφανιστούν».
       # Μπλοκάρει μόνο ό,τι φτάνει στον χρήστη (dependencies). Τα εργαλεία build
-      # (react-scripts κ.λπ.) είναι devDependencies και ελέγχονται χωριστά, χωρίς να μπλοκάρουν.
+      # (vite, vitest κ.λπ.) είναι devDependencies και ελέγχονται χωριστά, χωρίς να μπλοκάρουν.
       - run: yarn audit --level high --groups dependencies
       - run: yarn audit --level high
         continue-on-error: true
