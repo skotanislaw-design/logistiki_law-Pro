@@ -151,8 +151,12 @@ def test_employee_employer_rates_are_sum_of_components():
     assert EMPLOYEE_EFKA_COMPONENTS["epikouriki"] == EMPLOYER_EFKA_COMPONENTS["epikouriki"] == 0.03
     # Ανεργία: 2,40% συνολικά = 1,2 + 1,2 (άρθρο 5 ν.4997/2022)
     assert round(EMPLOYEE_EFKA_COMPONENTS["anergia"] + EMPLOYER_EFKA_COMPONENTS["anergia"], 4) == 0.024
-    assert EMPLOYEE_EFKA_RATE == 0.1387
-    assert EMPLOYER_EFKA_RATE == 0.2229
+    # Υγεία από 1.1.2025 (εγκύκλιος e-ΕΦΚΑ 38/2024): 6,10% = 5,45% είδος (1,65+3,80) + 0,65% χρήμα (0,40+0,25)
+    assert EMPLOYEE_EFKA_COMPONENTS["ygeia"] == 0.0205
+    assert EMPLOYER_EFKA_COMPONENTS["ygeia"] == 0.0405
+    assert round(EMPLOYEE_EFKA_COMPONENTS["ygeia"] + EMPLOYER_EFKA_COMPONENTS["ygeia"], 4) == 0.061
+    assert EMPLOYEE_EFKA_RATE == 0.1337
+    assert EMPLOYER_EFKA_RATE == 0.2179
 
 
 # ---------------------------------------------------------------- προκαταβολή

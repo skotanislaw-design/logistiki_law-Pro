@@ -214,10 +214,10 @@ class TestPayroll:
         r2 = auth_client.post(f"{API}/payroll/run", json={"employee_id": eid, "period": "2026-01"})
         assert r2.status_code == 200, r2.text
         run = r2.json()
-        # gross 2000 * 0.1387 = 277.40
-        assert abs(run["employee_efka"] - 277.40) < 0.1
-        # employer 2000 * 0.2229 = 445.80
-        assert abs(run["employer_efka"] - 445.80) < 0.1
+        # gross 2000 * 0.1337 = 267.40
+        assert abs(run["employee_efka"] - 267.40) < 0.1
+        # employer 2000 * 0.2179 = 435.80
+        assert abs(run["employer_efka"] - 435.80) < 0.1
         assert run["net_salary"] > 0
         assert run["net_salary"] < 2000
         assert run["income_tax"] >= 0
