@@ -101,6 +101,10 @@ def test_self_employed_monthly_and_yearly_totals():
     d = efka_self_employed_monthly("1", "1", "1")
     assert d["monthly_total"] == pytest.approx(250.77 + 46.57 + 31.05)   # 328,39
     assert d["yearly_total"] == pytest.approx(3_940.68)
+    # ΟΑΕΔ 10 €/μήνα χωριστά· δεν αλλάζει το monthly_total των εισφορών ΕΦΚΑ
+    assert d["oaed"] == 10.0
+    assert d["monthly_payable"] == pytest.approx(338.39)
+    assert d["yearly_payable"] == pytest.approx(4_060.68)
     only_main = efka_self_employed_monthly("2", auxiliary=None, lumpsum=None)
     assert only_main["monthly_total"] == pytest.approx(300.93)
 
