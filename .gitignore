@@ -91,6 +91,7 @@ frontend/node_modules/.cache/default-development/12.pack
 .env.*
 *.env
 !.env.example
+!.env.staging.example
 credentials.json
 *.key
 .credentials

@@ -1,0 +1,18 @@
+# Το context των εικόνων είναι η ρίζα του repo. Χωρίς αυτό το αρχείο:
+#  - το τοπικό frontend/node_modules αντιγραφόταν πάνω από τα πακέτα που εγκαθιστά το container
+#    (λάθος native binaries του Vite αν ο υπολογιστής είναι άλλου λειτουργικού)
+#  - τα .env* (με μυστικά) μπορούσαν να καταλήξουν μέσα στις εικόνες
+.git
+**/node_modules
+frontend/build
+**/__pycache__
+**/.pytest_cache
+**/.venv
+venv
+.env
+.env.*
+backups
+test_reports
+docs
+memory
+*.png

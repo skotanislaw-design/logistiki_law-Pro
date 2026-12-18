@@ -1,0 +1,72 @@
+# Δοκιμαστικό περιβάλλον (staging) — ΑΠΟΜΟΝΩΜΕΝΟ από την παραγωγή.
+#
+#   cp .env.staging.example .env.staging
+#   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
+#   → http://localhost:8081   (βλ. docs/STAGING.md)
+#
+# Διαφορές από το docker-compose.yml, όλες για ασφάλεια:
+#  - δικό του project name, volumes και δίκτυο: μπορεί να τρέχει στον ίδιο server με την παραγωγή
+#  - ΔΕΝ ορίζει container_name (το βασικό αρχείο ορίζει σταθερά ονόματα και θα συγκρούονταν)
+#  - myDATA σε λειτουργία προσομοίωσης (MYDATA_MOCK=1): τίποτα δεν διαβιβάζεται στην ΑΑΔΕ
+#  - χωρίς worker/Autopilot, χωρίς backup, χωρίς Stripe και χωρίς AI: τίποτα αυτόματο δεν
+#    στέλνει emails ή χρεώσεις, και δεν αγγίζει εξωτερικές υπηρεσίες
+#  - η Mongo δεν ανοίγει θύρα προς τον host· το frontend ακούει ΜΟΝΟ στο 127.0.0.1
+name: nomos-staging
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - staging_mongo:/data/db
+    environment:
+      MONGO_INITDB_DATABASE: ${DB_NAME:-nomos_staging}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-nomos}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?ορίστε MONGO_PASSWORD στο .env.staging}
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "-u", "${MONGO_USER:-nomos}", "-p", "${MONGO_PASSWORD}",
+             "--authenticationDatabase", "admin", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      MONGO_URL: "mongodb://${MONGO_USER:-nomos}:${MONGO_PASSWORD}@mongo:27017/?authSource=admin"
+      DB_NAME: "${DB_NAME:-nomos_staging}"
+      JWT_SECRET: "${JWT_SECRET:?ορίστε JWT_SECRET στο .env.staging}"
+      SECRETS_KEY: "${SECRETS_KEY:-}"
+      PUBLIC_URL: "${PUBLIC_URL:-http://localhost:8081}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-${PUBLIC_URL:-http://localhost:8081}}"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-admin@staging.example.com}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?ορίστε ADMIN_PASSWORD στο .env.staging}"
+      MYDATA_MOCK: "1"
+      AUTOPILOT_SCHEDULER: "0"
+      STORAGE_BACKEND: local
+      UPLOAD_DIR: /app/uploads
+      BACKUP_DIR: /app/backups
+    volumes:
+      - staging_uploads:/app/uploads
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        REACT_APP_BACKEND_URL: "${PUBLIC_URL:-http://localhost:8081}"
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${STAGING_PORT:-8081}:80"
+    depends_on:
+      - backend
+
+volumes:
+  staging_mongo:
+  staging_uploads:
