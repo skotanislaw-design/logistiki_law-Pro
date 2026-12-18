@@ -32,6 +32,9 @@ EFKA_SE_MAIN_2026: dict[str, dict[str, Decimal]] = {
 }
 EFKA_SE_AUXILIARY_2026 = {"1": Decimal("46.57"), "2": Decimal("56.13"), "3": Decimal("66.88")}
 EFKA_SE_LUMPSUM_2026 = {"1": Decimal("31.05"), "2": Decimal("37.02"), "3": Decimal("44.18")}
+# Εισφορά ΟΑΕΔ που εισπράττεται μαζί με τις εισφορές ΕΦΚΑ (εγκύκλιος e-ΕΦΚΑ 6/2026).
+# ΔΕΝ ανήκει στο ``monthly_total`` (εισφορές ΕΦΚΑ)· φαίνεται χωριστά στα ``*_payable``.
+EFKA_SE_OAED_2026 = Decimal("10.00")
 
 
 def efka_self_employed_monthly(category: str = "1", auxiliary: str | None = "1",
@@ -55,6 +58,9 @@ def efka_self_employed_monthly(category: str = "1", auxiliary: str | None = "1",
         "lumpsum": float(lump),
         "monthly_total": float(monthly),
         "yearly_total": float(_money(monthly * 12)),
+        "oaed": float(EFKA_SE_OAED_2026),
+        "monthly_payable": float(monthly + EFKA_SE_OAED_2026),
+        "yearly_payable": float(_money((monthly + EFKA_SE_OAED_2026) * 12)),
     }
 
 

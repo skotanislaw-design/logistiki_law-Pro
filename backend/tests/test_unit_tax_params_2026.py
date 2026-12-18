@@ -101,6 +101,10 @@ def test_self_employed_monthly_and_yearly_totals():
     d = efka_self_employed_monthly("1", "1", "1")
     assert d["monthly_total"] == pytest.approx(250.77 + 46.57 + 31.05)   # 328,39
     assert d["yearly_total"] == pytest.approx(3_940.68)
+    # ΟΑΕΔ 10 €/μήνα χωριστά· δεν αλλάζει το monthly_total των εισφορών ΕΦΚΑ
+    assert d["oaed"] == 10.0
+    assert d["monthly_payable"] == pytest.approx(338.39)
+    assert d["yearly_payable"] == pytest.approx(4_060.68)
     only_main = efka_self_employed_monthly("2", auxiliary=None, lumpsum=None)
     assert only_main["monthly_total"] == pytest.approx(300.93)
 
@@ -151,8 +155,12 @@ def test_employee_employer_rates_are_sum_of_components():
     assert EMPLOYEE_EFKA_COMPONENTS["epikouriki"] == EMPLOYER_EFKA_COMPONENTS["epikouriki"] == 0.03
     # Ανεργία: 2,40% συνολικά = 1,2 + 1,2 (άρθρο 5 ν.4997/2022)
     assert round(EMPLOYEE_EFKA_COMPONENTS["anergia"] + EMPLOYER_EFKA_COMPONENTS["anergia"], 4) == 0.024
-    assert EMPLOYEE_EFKA_RATE == 0.1387
-    assert EMPLOYER_EFKA_RATE == 0.2229
+    # Υγεία από 1.1.2025 (εγκύκλιος e-ΕΦΚΑ 38/2024): 6,10% = 5,45% είδος (1,65+3,80) + 0,65% χρήμα (0,40+0,25)
+    assert EMPLOYEE_EFKA_COMPONENTS["ygeia"] == 0.0205
+    assert EMPLOYER_EFKA_COMPONENTS["ygeia"] == 0.0405
+    assert round(EMPLOYEE_EFKA_COMPONENTS["ygeia"] + EMPLOYER_EFKA_COMPONENTS["ygeia"], 4) == 0.061
+    assert EMPLOYEE_EFKA_RATE == 0.1337
+    assert EMPLOYER_EFKA_RATE == 0.2179
 
 
 # ---------------------------------------------------------------- προκαταβολή

@@ -224,13 +224,13 @@ export default function Payroll() {
           {viewingRun && (
             <div className="space-y-1.5 text-sm">
               <div className="flex justify-between"><span className="text-muted-foreground">Μικτός Μισθός</span><span className="font-mono">{money(viewingRun.gross_salary)}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">Εισφορά ΕΦΚΑ Εργαζομένου (13.87%)</span><span className="font-mono text-destructive">-{money(viewingRun.employee_efka)}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Εισφορά ΕΦΚΑ Εργαζομένου (13.37%)</span><span className="font-mono text-destructive">-{money(viewingRun.employee_efka)}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Φορολογητέο Εισόδημα</span><span className="font-mono">{money(viewingRun.taxable_income)}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Μείωση Φόρου</span><span className="font-mono text-[hsl(var(--success))]">+{money(viewingRun.tax_credit)}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Παρακρατούμενος Φόρος</span><span className="font-mono text-destructive">-{money(viewingRun.income_tax)}</span></div>
               <div className="flex justify-between text-base font-semibold border-t border-border pt-2 mt-1"><span>Καθαρές Απολαβές</span><span className="font-mono" data-testid="payslip-net-salary">{money(viewingRun.net_salary)}</span></div>
               <div className="flex justify-between text-xs text-muted-foreground pt-2 border-t border-border mt-2">
-                <span>Εισφορά ΕΦΚΑ Εργοδότη (22.29%)</span><span className="font-mono">{money(viewingRun.employer_efka)}</span>
+                <span>Εισφορά ΕΦΚΑ Εργοδότη (21.79%)</span><span className="font-mono">{money(viewingRun.employer_efka)}</span>
               </div>
               <div className="flex justify-between text-xs text-muted-foreground"><span>Συνολικό Κόστος Εργοδότη</span><span className="font-mono">{money(viewingRun.employer_total_cost)}</span></div>
             </div>
