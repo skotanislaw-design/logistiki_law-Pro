@@ -22,7 +22,9 @@ COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80
 
+# 127.0.0.1 και όχι localhost: στο alpine το localhost λύνεται σε ::1, ενώ το nginx
+# ακούει μόνο IPv4 (listen 80) — το check αποτύγχανε πάντα με «Connection refused».
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-    CMD wget --spider --quiet http://localhost/ || exit 1
+    CMD wget --spider --quiet http://127.0.0.1/ || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]

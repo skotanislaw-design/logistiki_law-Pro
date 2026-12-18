@@ -61,6 +61,13 @@ services:
     container_name: nomos-worker
     restart: unless-stopped
     command: ["python", "worker.py"]
+    # Ο worker δεν ανοίγει θύρα· το HEALTHCHECK του backend image (curl :8001) δεν μπορεί
+    # ποτέ να περάσει. Ελέγχουμε ότι η διεργασία 1 είναι όντως ο worker.
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q worker.py /proc/1/cmdline"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     depends_on:
       mongo:
         condition: service_healthy
