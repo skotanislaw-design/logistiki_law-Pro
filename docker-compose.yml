@@ -115,15 +115,35 @@ services:
       DB_NAME: "${DB_NAME:-nomos_one}"
       MONGO_USER: "${MONGO_USER:-nomos}"
       MONGO_PASSWORD: "${MONGO_PASSWORD:?ορίστε MONGO_PASSWORD στο .env}"
-    entrypoint: >
-      sh -c 'while true; do
-        echo "Starting daily backup at $$(date)";
-        mongodump --host mongo --db $$DB_NAME
-          --username "$$MONGO_USER" --password "$$MONGO_PASSWORD" --authenticationDatabase admin
-          --archive=/backups/nomos-$$(date +%Y%m%d-%H%M%S).archive --gzip;
-        find /backups -name "nomos-*.archive" -mtime +14 -delete;
-        sleep 86400;
-      done'
+    # Literal block (|) και όχι folded (>): το > κρατούσε τις αλλαγές γραμμής όπου η εσοχή ήταν
+    # μεγαλύτερη, οπότε το mongodump έτρεχε χωρίς στοιχεία πρόσβασης και χωρίς --archive.
+    # Το αρχείο παίρνει το τελικό του όνομα μόνο αν το dump πετύχει, και η εκκαθάριση των
+    # παλιών γίνεται μόνο τότε: μια σειρά αποτυχιών δεν σβήνει τα τελευταία καλά αντίγραφα.
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        while true; do
+          name="nomos-$$(date +%Y%m%d-%H%M%S).archive"
+          echo "Starting daily backup at $$(date)"
+          if mongodump --host mongo --db "$$DB_NAME" \
+              --username "$$MONGO_USER" --password "$$MONGO_PASSWORD" --authenticationDatabase admin \
+              --archive=/backups/in-progress.part --gzip; then
+            mv /backups/in-progress.part "/backups/$$name"
+            find /backups -name "nomos-*.archive" -mtime +14 -delete
+            echo "Backup OK: $$name"
+            sleep 86400
+          else
+            echo "BACKUP FAILED at $$(date) - retry in 10 minutes" >&2
+            sleep 600
+          fi
+        done
+    # Healthy μόνο αν υπάρχει μη κενό αντίγραφο των τελευταίων 26 ωρών.
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -name 'nomos-*.archive' -size +0 -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      retries: 3
+      start_period: 5m
 
 volumes:
   mongo_data:

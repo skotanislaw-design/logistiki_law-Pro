@@ -413,8 +413,10 @@ python scripts/verify_mydata_sandbox.py --user-id ΧΡΗΣΤΗΣ --key ΚΛΕΙ�
 
 ### Πώς κάνω restore από backup;
 ```bash
-docker exec -i nomos-mongo mongorestore --archive --gzip --db nomos_one < backups/nomos-YYYYMMDD.archive
+docker exec -i nomos-mongo sh -c 'mongorestore --archive --gzip --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin' < backups/nomos-YYYYMMDD-HHMMSS.archive
 ```
+Προσθέτει ό,τι λείπει και δεν αλλάζει εγγραφές που υπάρχουν ήδη. Για το αν τρέχει το αντίγραφο:
+`docker compose ps backup` (πρέπει να γράφει «healthy»).
 
 Εναλλακτικά, από το UI: **Ρυθμίσεις → Επαναφορά από Backup**.
 

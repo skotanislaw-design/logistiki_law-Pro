@@ -176,6 +176,26 @@ def validate_environment() -> None:
 validate_environment()
 
 
+async def _ensure_unique_per_firm(collection, field: str, name: str) -> None:
+    """Μοναδικό ``field`` ανά γραφείο, μόνο για εγγραφές που έχουν όντως τιμή.
+
+    Το ``sparse`` δεν αρκεί σε σύνθετο index: η MongoDB παραλείπει μόνο έγγραφα από τα
+    οποία λείπουν ΟΛΑ τα πεδία. Επειδή το ``firm_id`` υπάρχει πάντα, κάθε χειροκίνητη
+    δαπάνη χωρίς MARK έπαιρνε κλειδί (γραφείο, null) και η δεύτερη έσκαγε με 500.
+    """
+    await collection.create_index(
+        [("firm_id", 1), (field, 1)], unique=True, name=name,
+        partialFilterExpression={field: {"$type": "string"}},
+    )
+    # Ο παλιός index φεύγει αφού υπάρχει ο νέος, ώστε να μη μείνει ποτέ κενό μοναδικότητας.
+    legacy = f"firm_id_1_{field}_1"
+    if legacy in await collection.index_information():
+        try:
+            await collection.drop_index(legacy)
+        except Exception:      # τον αφαίρεσε ήδη ο άλλος uvicorn worker
+            logger.info("Ο index %s είχε ήδη αφαιρεθεί", legacy)
+
+
 async def seed_admin():
     """First-run admin. A password is only forced from the environment when ADMIN_PASSWORD is
     explicitly set; otherwise a random one is generated once and printed to the log."""
@@ -242,7 +262,7 @@ async def startup_event():
         await db.bank_transactions.drop_index("external_id_1")
     except Exception:
         pass
-    await db.bank_transactions.create_index([("firm_id", 1), ("external_id", 1)], unique=True, sparse=True)
+    await _ensure_unique_per_firm(db.bank_transactions, "external_id", "uniq_firm_external_id")
     # Ελεγκτικό ίχνος: append-only, εξαιρείται σκόπιμα από τον βρόχο backfill παραπάνω.
     await db.audit_logs.create_index([("firm_id", 1), ("created_at", -1)])
     await db.audit_logs.create_index([("firm_id", 1), ("entity", 1), ("entity_id", 1)])
@@ -253,7 +273,7 @@ async def startup_event():
     await db.vat_periods.create_index([("firm_id", 1), ("period", 1)], unique=True)
     await db.inbox_processed.create_index([("firm_id", 1), ("key", 1)], unique=True)
     # Ένα παραστατικό ΑΑΔΕ γίνεται έξοδο μία φορά, ακόμη κι αν το RequestDocs το επιστρέψει ξανά.
-    await db.expenses.create_index([("firm_id", 1), ("mydata_mark", 1)], unique=True, sparse=True)
+    await _ensure_unique_per_firm(db.expenses, "mydata_mark", "uniq_firm_mydata_mark")
     await db.outbox.create_index([("status", 1), ("next_attempt_at", 1)])
     await db.outbox.create_index([("firm_id", 1), ("dedupe_key", 1)])
     await db.case_tracker_events.create_index([("fetched_at", -1)])

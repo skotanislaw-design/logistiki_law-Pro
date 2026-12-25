@@ -179,6 +179,10 @@ async def _mark_paid(session_id: str, payment_intent_id: str = None):
 
 @public_router.post("/api/stripe/webhook")
 async def stripe_webhook(request: Request):
+    # Κενό secret σημαίνει HMAC με κενό κλειδί, που τον υπολογίζει οποιοσδήποτε: χωρίς αυτόν
+    # τον έλεγχο ένα πλαστό webhook εξοφλούσε τιμολόγια.
+    if not STRIPE_WEBHOOK_SECRET.strip():
+        raise HTTPException(status_code=503, detail="Το webhook δεν είναι ρυθμισμένο (λείπει το STRIPE_WEBHOOK_SECRET).")
     payload = await request.body()
     sig = request.headers.get("stripe-signature", "")
     try:
