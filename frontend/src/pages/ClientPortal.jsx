@@ -210,8 +210,9 @@ export default function ClientPortal() {
           </div>
         )}
 
-        <div className="text-center text-xs text-muted-foreground py-6">
-          {data.firm.name} · {data.firm.phone} · {data.firm.email}
+        <div className="text-center text-xs text-muted-foreground py-6" data-testid="portal-footer">
+          {/* Μόνο τα στοιχεία που έχει συμπληρώσει το γραφείο: κενά πεδία δεν αφήνουν περιττά « · » */}
+          {[data.firm.name, data.firm.phone, data.firm.email].filter((v) => typeof v === "string" && v.trim()).join(" · ")}
         </div>
       </div>
     </div>

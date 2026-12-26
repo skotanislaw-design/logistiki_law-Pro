@@ -46,6 +46,20 @@ describe("Πύλη πελάτη", () => {
     expect(screen.getAllByText(/1240,00 €/).length).toBeGreaterThan(0);
   });
 
+  it("το υποσέλιδο δείχνει μόνο τα στοιχεία που έχει συμπληρώσει το γραφείο", async () => {
+    server.use(http.get(`${API}/portal/${TOKEN}`, () => HttpResponse.json(PAYLOAD)));
+    renderPortal();
+    // Το PAYLOAD έχει κενά τηλέφωνο και email: ούτε «· ·» ούτε κενά κομμάτια.
+    expect(await screen.findByTestId("portal-footer")).toHaveTextContent(/^ΔΙΚΗΓΟΡΙΚΟ ΓΡΑΦΕΙΟ$/);
+  });
+
+  it("το υποσέλιδο χωρίζει με « · » όσα στοιχεία υπάρχουν", async () => {
+    const firm = { ...PAYLOAD.firm, phone: "2100000000", email: "info@example.com" };
+    server.use(http.get(`${API}/portal/${TOKEN}`, () => HttpResponse.json({ ...PAYLOAD, firm })));
+    renderPortal();
+    expect(await screen.findByTestId("portal-footer")).toHaveTextContent("ΔΙΚΗΓΟΡΙΚΟ ΓΡΑΦΕΙΟ · 2100000000 · info@example.com");
+  });
+
   it("εξηγεί τον ληγμένο σύνδεσμο αντί να αφήνει λευκή σελίδα", async () => {
     server.use(
       http.get(`${API}/portal/${TOKEN}`, () =>
