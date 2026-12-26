@@ -200,7 +200,9 @@ async def seed_admin():
     """First-run admin. A password is only forced from the environment when ADMIN_PASSWORD is
     explicitly set; otherwise a random one is generated once and printed to the log."""
     admin_email = os.environ.get("ADMIN_EMAIL", "admin@logistiki.gr")
-    admin_password = os.environ.get("ADMIN_PASSWORD")
+    # Κενή τιμή (π.χ. `ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"` στο docker-compose) σημαίνει «δεν ορίστηκε»:
+    # αλλιώς ο τυχαίος κωδικός δεν θα τυπωνόταν ποτέ και ο admin θα έμενε κλειδωμένος έξω.
+    admin_password = os.environ.get("ADMIN_PASSWORD") or None
     existing = await db.users.find_one({"email": admin_email})
     if existing is None:
         import secrets
