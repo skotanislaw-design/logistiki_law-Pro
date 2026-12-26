@@ -2,15 +2,19 @@ import { useEffect, useState } from "react";
 import axios, { API, money, dateFmt, errMsg } from "@/lib/api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DisclaimerBanner } from "@/components/DisclaimerBanner";
+import { PageError } from "@/components/PageError";
 import { toast } from "sonner";
 
 export default function Vat() {
   const [data, setData] = useState(null);
   const [settings, setSettings] = useState(null);
+  const [error, setError] = useState(null);
 
+  // Και οι δύο κλήσεις είναι απαραίτητες για την οθόνη: αν αποτύχει οποιαδήποτε, δείχνουμε σφάλμα.
   const load = () => {
-    axios.get(`${API}/dashboard/summary`).then((r) => setData(r.data)).catch((e) => toast.error(errMsg(e)));
-    axios.get(`${API}/settings`).then((r) => setSettings(r.data)).catch(() => {});
+    setError(null);
+    axios.get(`${API}/dashboard/summary`).then((r) => setData(r.data)).catch((e) => setError(errMsg(e)));
+    axios.get(`${API}/settings`).then((r) => setSettings(r.data)).catch((e) => setError(errMsg(e)));
   };
   useEffect(load, []);
 
@@ -24,6 +28,9 @@ export default function Vat() {
     }
   };
 
+  if (error && (!data || !settings)) {
+    return <PageError testid="vat-error" title="Δεν φορτώθηκε η σελίδα ΦΠΑ" message={error} onRetry={load} />;
+  }
   if (!data || !settings) return <div className="text-muted-foreground">Φόρτωση...</div>;
 
   const breakdown = [24, 13, 6, 0];
