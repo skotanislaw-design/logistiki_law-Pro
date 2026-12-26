@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import axios, { API, money, dateFmt, errMsg } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useAuth } from "@/context/AuthContext";
 import { Robot, CheckCircle, WarningCircle, Info, XCircle, Play, EnvelopeSimple, ArrowsClockwise, FilePdf } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { PageError } from "@/components/PageError";
 
 const LEVEL = {
   info: { icon: Info, cls: "text-muted-foreground" },
@@ -55,12 +56,15 @@ export default function Autopilot() {
   const [runs, setRuns] = useState([]);
   const [vatPeriods, setVatPeriods] = useState([]);
   const [settings, setSettings] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const loadedOnce = useRef(false);
   const [busy, setBusy] = useState(false);
   const [resolvingId, setResolvingId] = useState(null);
   const [pendingDecision, setPendingDecision] = useState(null);
   const [preview, setPreview] = useState(null);
 
   const load = useCallback(async () => {
+    setLoadError(null);
     try {
       const [s, n, r, v, st] = await Promise.all([
         axios.get(`${API}/automation/status`),
@@ -70,8 +74,11 @@ export default function Autopilot() {
         axios.get(`${API}/settings`),
       ]);
       setStatus(s.data); setItems(n.data); setRuns(r.data); setVatPeriods(v.data); setSettings(st.data);
+      loadedOnce.current = true;
     } catch (e) {
-      toast.error(errMsg(e));
+      // Πρώτη φόρτωση: οθόνη σφάλματος. Επαναφόρτωση μετά από ενέργεια: μένουν τα δεδομένα και βγαίνει toast.
+      if (loadedOnce.current) toast.error(errMsg(e));
+      else setLoadError(errMsg(e));
     }
   }, []);
 
@@ -163,6 +170,9 @@ export default function Autopilot() {
     }
   };
 
+  if (loadError && (!status || !settings)) {
+    return <PageError testid="autopilot-error" title="Δεν φορτώθηκε το Autopilot" message={loadError} onRetry={load} />;
+  }
   if (!status || !settings) return <div className="animate-pulse text-muted-foreground" data-testid="autopilot-loading">Φόρτωση...</div>;
 
   const decisions = items.filter((n) => n.requires_action);
