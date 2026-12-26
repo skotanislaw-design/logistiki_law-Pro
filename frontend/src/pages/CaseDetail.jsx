@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { GrammatioFormDialog, GrammatioIssueDialog } from "@/components/GrammatioDialogs";
 import { ParavoloFormDialog, ParavoloIssueDialog } from "@/components/ParavoloDialogs";
 import { HearingFormDialog } from "@/components/HearingFormDialog";
+import { PageError } from "@/components/PageError";
 import { CASE_STATUS } from "./Cases";
 import {
   ArrowLeft, User, Scales, CalendarBlank, PencilSimple, Plus, Archive,
@@ -23,6 +24,7 @@ export default function CaseDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [noteText, setNoteText] = useState("");
   const [showGrammatio, setShowGrammatio] = useState(false);
   const [showParavolo, setShowParavolo] = useState(false);
@@ -36,15 +38,31 @@ export default function CaseDetail() {
   const [gakForm, setGakForm] = useState({ gak: "", eak: "", gak_year: "" });
 
   const load = useCallback(() => {
+    setLoadError(null);
     axios.get(`${API}/cases/${id}`).then((r) => setData(r.data)).catch((e) => {
-      toast.error(errMsg(e));
-      navigate("/cases");
+      const status = e.response?.status;
+      if (status === 404 || status === 403) {
+        // Η υπόθεση δεν υπάρχει ή δεν ανήκει στο γραφείο: δεν έχει νόημα επανάληψη, γυρνάμε στη λίστα.
+        toast.error(errMsg(e));
+        navigate("/cases");
+      } else {
+        // Προσωρινό πρόβλημα (δίκτυο, 5xx, απάντηση HTML): μένουμε εδώ με δυνατότητα επανάληψης.
+        setLoadError(errMsg(e));
+      }
     });
     axios.get(`${API}/hearings?case_id=${id}`).then((r) => setHearings(r.data)).catch(() => {});
   }, [id, navigate]);
 
   useEffect(() => { load(); }, [load]);
 
+  if (loadError && !data) {
+    return (
+      <div className="space-y-4">
+        <PageError testid="case-error" title="Δεν φορτώθηκε η υπόθεση" message={loadError} onRetry={load} />
+        <Link to="/cases" className="text-sm underline underline-offset-4">← Πίσω στις υποθέσεις</Link>
+      </div>
+    );
+  }
   if (!data) return <div className="text-muted-foreground p-8">Φόρτωση...</div>;
   const c = data.case;
   const caseInfo = { id: c.id, number: c.number, title: c.title, client_id: c.client_id, client_name: c.client_name };

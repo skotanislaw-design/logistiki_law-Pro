@@ -2,18 +2,22 @@ import { useEffect, useState } from "react";
 import axios, { API, dateFmt, errMsg } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { CalendarCheck } from "@phosphor-icons/react";
-import { toast } from "sonner";
+import { PageError } from "@/components/PageError";
 
 const CATEGORY_LABEL = { vat: "ΦΠΑ", efka: "ΕΦΚΑ", income_tax: "Φόρος Εισοδήματος" };
 const CATEGORY_VARIANT = { vat: "destructive", efka: "default", income_tax: "secondary" };
 
 export default function TaxCalendar() {
   const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
 
-  useEffect(() => {
-    axios.get(`${API}/tax-calendar`).then((r) => setData(r.data)).catch((e) => toast.error(errMsg(e)));
-  }, []);
+  const load = () => {
+    setError(null);
+    axios.get(`${API}/tax-calendar`).then((r) => setData(r.data)).catch((e) => setError(errMsg(e)));
+  };
+  useEffect(load, []);
 
+  if (error) return <PageError testid="tax-calendar-error" title="Δεν φορτώθηκε το φορολογικό ημερολόγιο" message={error} onRetry={load} />;
   if (!data) return <div className="text-muted-foreground">Φόρτωση...</div>;
 
   return (
