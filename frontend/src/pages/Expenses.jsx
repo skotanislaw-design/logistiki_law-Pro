@@ -83,8 +83,6 @@ export default function Expenses() {
   const openEdit = (ex) => openDialog(ex, ex);
   const openPreview = (ex) => setPreviewSrc(receiptSrc(ex.receipt_image_url));
 
-  // Μετά την επιτυχία το κουμπί μένει κλειδωμένο ως το επόμενο άνοιγμα: το παράθυρο σβήνει σταδιακά και το
-  // δεύτερο κλικ το προλαβαίνει.
   const handleSubmit = async () => {
     const mine = dialogNo.current;
     setSaving(true);
@@ -100,6 +98,7 @@ export default function Expenses() {
       load();
     } catch (e) {
       toast.error(errMsg(e));
+    } finally {
       if (dialogNo.current === mine) setSaving(false);
     }
   };
@@ -268,7 +267,8 @@ export default function Expenses() {
 
           <DialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)}>Ακύρωση</Button>
-            <Button onClick={handleSubmit} disabled={ocrLoading || saving} data-testid="save-expense-button">Αποθήκευση</Button>
+            {/* !open: το παράθυρο σβήνει σταδιακά, και ένα κλικ τότε θα έγραφε δαπάνη που μόλις αποθηκεύτηκε ή ακυρώθηκε */}
+            <Button onClick={handleSubmit} disabled={ocrLoading || saving || !open} data-testid="save-expense-button">Αποθήκευση</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

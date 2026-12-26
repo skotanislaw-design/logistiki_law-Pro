@@ -42,7 +42,10 @@ describe("Δαπάνες", () => {
     expect(sent.map((e) => e.vendor)).toEqual(["ΟΤΕ"]);
   });
 
-  it("κλικ στην «Αποθήκευση» όσο σβήνει το παράθυρο δεν ξαναστέλνει τη δαπάνη", async () => {
+  it.each([
+    ["αποθηκεύτηκε", "Αποθήκευση", 1],
+    ["ακυρώθηκε", "Ακύρωση", 0],
+  ])("όσο σβήνει το παράθυρο, η «Αποθήκευση» δεν στέλνει τη δαπάνη που μόλις %s", async (_, button, times) => {
     // Στο jsdom το παράθυρο χάνεται αμέσως, γιατί δεν υπάρχουν animations. Δηλώνουμε ένα, ώστε να μείνει όπως στον browser.
     const styles = window.getComputedStyle;
     const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, ...rest) =>
@@ -50,11 +53,11 @@ describe("Δαπάνες", () => {
     onTestFinished(() => spy.mockRestore());
     const user = userEvent.setup();
     await openNewExpense(user);
-    await user.click(screen.getByTestId("save-expense-button"));
-    await screen.findByText("Το έξοδο καταχωρήθηκε");
+    await user.click(screen.getByRole("button", { name: button }));
+    await waitFor(() => expect(screen.getByRole("dialog", { hidden: true })).toHaveAttribute("data-state", "closed"));
     await user.click(screen.getByTestId("save-expense-button"));
     await delay(100);
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(times);
   });
 
   it("αποθήκευση που άργησε δεν κλείνει το παράθυρο της επόμενης δαπάνης", async () => {
