@@ -4,7 +4,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as ChartTooltip, Re
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { TrendUp, TrendDown, ChartLineUp, Wallet, Warning } from "@phosphor-icons/react";
-import { toast } from "sonner";
+import { PageError } from "@/components/PageError";
 
 const CONF_LABEL = { high: "Υψηλή", medium: "Μεσαία", low: "Χαμηλή" };
 const CONF_STYLE = { high: "text-[hsl(var(--success))]", medium: "text-[hsl(var(--gold))]", low: "text-muted-foreground" };
@@ -12,12 +12,17 @@ const CONF_STYLE = { high: "text-[hsl(var(--success))]", medium: "text-[hsl(var(
 export default function CashFlow() {
   const [data, setData] = useState(null);
   const [insights, setInsights] = useState(null);
+  const [error, setError] = useState(null);
 
-  useEffect(() => {
-    axios.get(`${API}/analytics/cashflow`).then((r) => setData(r.data)).catch((e) => toast.error(errMsg(e)));
+  // Τα insights είναι προαιρετικά (η σελίδα δουλεύει χωρίς αυτά)· η πρόβλεψη όχι.
+  const load = () => {
+    setError(null);
+    axios.get(`${API}/analytics/cashflow`).then((r) => setData(r.data)).catch((e) => setError(errMsg(e)));
     axios.get(`${API}/analytics/insights`).then((r) => setInsights(r.data)).catch(() => {});
-  }, []);
+  };
+  useEffect(load, []);
 
+  if (error) return <PageError testid="cashflow-error" title="Δεν φορτώθηκε η πρόβλεψη ταμείου" message={error} onRetry={load} />;
   if (!data) return <div className="text-muted-foreground">Φόρτωση προβλέψεων...</div>;
 
   return (

@@ -3,15 +3,19 @@ import axios, { API, money, dateFmt, errMsg } from "@/lib/api";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as ChartTooltip, ResponsiveContainer, Cell, PieChart, Pie } from "recharts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Trophy, ChartPieSlice, Receipt, Percent } from "@phosphor-icons/react";
-import { toast } from "sonner";
+import { PageError } from "@/components/PageError";
 
 const GOLD_TONES = ["#c9a227", "#e5c15a", "#8a6f1e", "#f4d97a", "#a8871f", "#deb944"];
 
 export default function Analytics() {
   const [data, setData] = useState(null);
-  useEffect(() => {
-    axios.get(`${API}/analytics/profitability`).then((r) => setData(r.data)).catch((e) => toast.error(errMsg(e)));
-  }, []);
+  const [error, setError] = useState(null);
+  const load = () => {
+    setError(null);
+    axios.get(`${API}/analytics/profitability`).then((r) => setData(r.data)).catch((e) => setError(errMsg(e)));
+  };
+  useEffect(load, []);
+  if (error) return <PageError testid="analytics-error" title="Δεν φορτώθηκαν τα αναλυτικά" message={error} onRetry={load} />;
   if (!data) return <div className="text-muted-foreground">Φόρτωση αναλυτικών...</div>;
   const t = data.totals;
   return (
