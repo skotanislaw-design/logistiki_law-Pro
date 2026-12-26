@@ -64,6 +64,9 @@ chainlit.md
 # Data and databases
 agenthub/agents/youtube/db
 
+# Αντίγραφα της βάσης (docker-compose.yml, υπηρεσία backup): περιέχουν στοιχεία πελατών
+/backups/
+
 # Archive files and large assets
 **/*.zip
 **/*.tar.gz

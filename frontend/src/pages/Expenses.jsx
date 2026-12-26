@@ -32,8 +32,10 @@ export default function Expenses() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm());
   const [ocrLoading, setOcrLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [previewSrc, setPreviewSrc] = useState(null);
   const fileRef = useRef(null);
+  const dialogNo = useRef(0); // μια αποθήκευση που άργησε αφορά μόνο το παράθυρο από όπου στάλθηκε
 
   const [payables, setPayables] = useState({ items: [], total: 0, overdue_total: 0 });
   const load = () => {
@@ -52,9 +54,8 @@ export default function Expenses() {
   const handleFile = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setEditing(null);
+    openNew(); // κενή φόρμα: αν αποτύχει η ανάγνωση, να μην κρατά την προηγούμενη δαπάνη
     setOcrLoading(true);
-    setOpen(true);
     const reader = new FileReader();
     reader.onload = async () => {
       const base64 = reader.result.split(",")[1];
@@ -77,11 +78,14 @@ export default function Expenses() {
     reader.readAsDataURL(file);
   };
 
-  const openNew = () => { setEditing(null); setForm(emptyForm()); setOpen(true); };
-  const openEdit = (ex) => { setEditing(ex); setForm(ex); setOpen(true); };
+  const openDialog = (ex, initial) => { dialogNo.current++; setSaving(false); setEditing(ex); setForm(initial); setOpen(true); };
+  const openNew = () => openDialog(null, emptyForm());
+  const openEdit = (ex) => openDialog(ex, ex);
   const openPreview = (ex) => setPreviewSrc(receiptSrc(ex.receipt_image_url));
 
   const handleSubmit = async () => {
+    const mine = dialogNo.current;
+    setSaving(true);
     try {
       if (editing) {
         await axios.put(`${API}/expenses/${editing.id}`, form);
@@ -90,10 +94,12 @@ export default function Expenses() {
         await axios.post(`${API}/expenses`, form);
         toast.success("Το έξοδο καταχωρήθηκε");
       }
-      setOpen(false);
+      if (dialogNo.current === mine) setOpen(false);
       load();
     } catch (e) {
       toast.error(errMsg(e));
+    } finally {
+      if (dialogNo.current === mine) setSaving(false);
     }
   };
 
@@ -174,7 +180,7 @@ export default function Expenses() {
                 <TableCell>
                   {ex.receipt_image_url ? (
                     <button onClick={() => openPreview(ex)} className="block" data-testid={`view-receipt-${ex.id}`}>
-                      <img src={receiptSrc(ex.receipt_image_url)} alt="απόδειξη" className="w-10 h-10 object-cover rounded-sm border border-border hover:opacity-80 transition-opacity duration-200" />
+                      <img src={receiptSrc(ex.receipt_image_url)} alt="απόδειξη" loading="lazy" className="w-10 h-10 object-cover rounded-sm border border-border hover:opacity-80 transition-opacity duration-200" />
                     </button>
                   ) : (
                     <span className="w-10 h-10 flex items-center justify-center text-muted-foreground/40 border border-dashed border-border rounded-sm"><ImageSquare size={18} /></span>
@@ -261,7 +267,8 @@ export default function Expenses() {
 
           <DialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)}>Ακύρωση</Button>
-            <Button onClick={handleSubmit} disabled={ocrLoading} data-testid="save-expense-button">Αποθήκευση</Button>
+            {/* !open: το παράθυρο σβήνει σταδιακά, και ένα κλικ τότε θα έγραφε δαπάνη που μόλις αποθηκεύτηκε ή ακυρώθηκε */}
+            <Button onClick={handleSubmit} disabled={ocrLoading || saving || !open} data-testid="save-expense-button">Αποθήκευση</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
