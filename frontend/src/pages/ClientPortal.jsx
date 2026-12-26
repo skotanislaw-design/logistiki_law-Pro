@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useLocation } from "react-router-dom";
-import axios from "axios";
+import axios from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -18,13 +18,27 @@ export default function ClientPortal() {
   const location = useLocation();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [retryable, setRetryable] = useState(false);
   const [paying, setPaying] = useState(null);
 
-  useEffect(() => {
+  const load = () => {
+    setError(null);
     axios.get(`${API}/portal/${token}`)
       .then((r) => setData(r.data))
-      .catch((e) => setError(e.response?.data?.detail || "Ο σύνδεσμος δεν είναι έγκυρος"));
-  }, [token]);
+      .catch((e) => {
+        // Στον πελάτη δεν δείχνουμε τεχνικές λεπτομέρειες (HTML αντί για JSON). Αν η υπηρεσία απλώς δεν
+        // απαντά (HTML, δίκτυο, 5xx), η επανάληψη έχει νόημα· αν ο σύνδεσμος απορρίφθηκε (4xx), όχι.
+        const status = e.response?.status;
+        const transient = e.isNonJson || !e.response || status >= 500;
+        setRetryable(Boolean(transient));
+        setError(
+          transient
+            ? "Η υπηρεσία δεν είναι διαθέσιμη αυτή τη στιγμή."
+            : e.response?.data?.detail || "Ο σύνδεσμος δεν είναι έγκυρος",
+        );
+      });
+  };
+  useEffect(load, [token]);
 
   const downloadPdf = (invoiceId, number) => {
     const url = `${API}/portal/${token}/invoice/${invoiceId}/pdf`;
@@ -56,7 +70,13 @@ export default function ClientPortal() {
           <WarningCircle size={48} className="mx-auto text-[hsl(var(--destructive))] mb-4" />
           <h1 className="font-brand text-2xl">Δεν ήταν δυνατή η πρόσβαση</h1>
           <p className="text-sm text-muted-foreground mt-2">{error}</p>
-          <p className="text-xs text-muted-foreground mt-4">Παρακαλούμε επικοινωνήστε με το γραφείο για νέο σύνδεσμο.</p>
+          {retryable ? (
+            <button type="button" className="underline underline-offset-4 text-sm mt-4" onClick={load} data-testid="portal-error-retry">
+              Δοκιμάστε ξανά
+            </button>
+          ) : (
+            <p className="text-xs text-muted-foreground mt-4">Παρακαλούμε επικοινωνήστε με το γραφείο για νέο σύνδεσμο.</p>
+          )}
         </div>
       </div>
     );
