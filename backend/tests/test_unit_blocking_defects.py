@@ -100,9 +100,9 @@ def test_backup_passes_credentials_and_writes_archive(tmp_path):
     assert len(archives) == 1
 
 
-def test_failed_backup_is_not_presented_as_a_backup(tmp_path):
-    _, archives = _run_backup(tmp_path, dump_exit=1)
-    assert archives == []
+def test_failed_backup_leaves_nothing_behind(tmp_path):
+    _run_backup(tmp_path, dump_exit=1)
+    assert list((tmp_path / "backups").iterdir()) == []      # ούτε αντίγραφο ούτε το μισό αρχείο
 
 
 # -------------------------------------------------------------- 3. webhook ---

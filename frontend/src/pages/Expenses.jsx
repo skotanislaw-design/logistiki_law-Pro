@@ -32,6 +32,7 @@ export default function Expenses() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm());
   const [ocrLoading, setOcrLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [previewSrc, setPreviewSrc] = useState(null);
   const fileRef = useRef(null);
 
@@ -53,6 +54,7 @@ export default function Expenses() {
     const file = e.target.files?.[0];
     if (!file) return;
     setEditing(null);
+    setForm(emptyForm()); // αν αποτύχει η ανάγνωση, η φόρμα να μην κρατά την προηγούμενη δαπάνη
     setOcrLoading(true);
     setOpen(true);
     const reader = new FileReader();
@@ -82,6 +84,7 @@ export default function Expenses() {
   const openPreview = (ex) => setPreviewSrc(receiptSrc(ex.receipt_image_url));
 
   const handleSubmit = async () => {
+    setSaving(true);
     try {
       if (editing) {
         await axios.put(`${API}/expenses/${editing.id}`, form);
@@ -94,6 +97,8 @@ export default function Expenses() {
       load();
     } catch (e) {
       toast.error(errMsg(e));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -261,7 +266,8 @@ export default function Expenses() {
 
           <DialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)}>Ακύρωση</Button>
-            <Button onClick={handleSubmit} disabled={ocrLoading} data-testid="save-expense-button">Αποθήκευση</Button>
+            {/* !open: το παράθυρο σβήνει σταδιακά και το δεύτερο κλικ προλαβαίνει το κουμπί, αφού η πρώτη αποθήκευση έχει ήδη τελειώσει */}
+            <Button onClick={handleSubmit} disabled={ocrLoading || saving || !open} data-testid="save-expense-button">Αποθήκευση</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
