@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CheckCircle, ArrowRight, ArrowLeft, Buildings, EnvelopeSimple, Scales, UploadSimple, Confetti } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { PageError } from "@/components/PageError";
 
 const STEPS = [
   { id: "company", title: "Στοιχεία Εταιρείας", icon: Buildings },
@@ -26,9 +27,12 @@ export default function Onboarding() {
   const [importing, setImporting] = useState(false);
   const fileRef = useRef();
 
-  useEffect(() => {
-    axios.get(`${API}/settings`).then((r) => setSettings(r.data)).catch((e) => toast.error(errMsg(e)));
-  }, []);
+  const [loadError, setLoadError] = useState(null);
+  const loadSettings = () => {
+    setLoadError(null);
+    axios.get(`${API}/settings`).then((r) => setSettings(r.data)).catch((e) => setLoadError(errMsg(e)));
+  };
+  useEffect(loadSettings, []);
 
   const save = async (finalStep = false) => {
     setSaving(true);
@@ -106,6 +110,9 @@ export default function Onboarding() {
     }
   };
 
+  if (loadError && !settings) {
+    return <PageError testid="onboarding-error" title="Δεν φορτώθηκαν οι ρυθμίσεις" message={loadError} onRetry={loadSettings} />;
+  }
   if (!settings) return <div className="text-muted-foreground p-8">Φόρτωση...</div>;
 
   const done = step >= STEPS.length;

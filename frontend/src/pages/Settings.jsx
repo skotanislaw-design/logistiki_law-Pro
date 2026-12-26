@@ -10,6 +10,7 @@ import { DownloadSimple, UploadSimple, Database, ShieldCheck } from "@phosphor-i
 import { TwoFactorSettings } from "@/components/TwoFactorSettings";
 import { BankConnection } from "@/components/BankConnection";
 import { toast } from "sonner";
+import { PageError } from "@/components/PageError";
 
 // Συντελεστές του πίνακα 8.4 της ΑΑΔΕ — η επιλογή κατηγορίας προσυμπληρώνει τον συντελεστή,
 // ώστε οι δύο τιμές να μη φεύγουν ασύμφωνες (το myDATA δεν θα το απορρίψει).
@@ -102,9 +103,12 @@ export default function Settings() {
     }
   };
 
-  useEffect(() => {
-    axios.get(`${API}/settings`).then((r) => setForm(r.data)).catch((e) => toast.error(errMsg(e)));
-  }, []);
+  const [loadError, setLoadError] = useState(null);
+  const loadSettings = () => {
+    setLoadError(null);
+    axios.get(`${API}/settings`).then((r) => setForm(r.data)).catch((e) => setLoadError(errMsg(e)));
+  };
+  useEffect(loadSettings, []);
 
   const handleSubmit = async () => {
     try {
@@ -116,6 +120,9 @@ export default function Settings() {
     }
   };
 
+  if (loadError && !form) {
+    return <PageError testid="settings-error" title="Δεν φορτώθηκαν οι ρυθμίσεις" message={loadError} onRetry={loadSettings} />;
+  }
   if (!form) return <div className="text-muted-foreground">Φόρτωση...</div>;
 
   return (
