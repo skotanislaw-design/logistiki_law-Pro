@@ -32,12 +32,14 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/portal/") || url.pathname.startsWith("/stripe/")) {
     return;
   }
-  // Σελίδες: πρώτα το δίκτυο· χωρίς σύνδεση, το τελευταίο κέλυφος που φορτώθηκε.
-  // no-cache: ο browser κρατά και δικό του αντίγραφο της σελίδας, που αλλιώς το θεωρεί φρέσκο για ώρες ή μέρες.
+  // Σελίδες: πρώτα το δίκτυο· χωρίς σύνδεση, η τελευταία που φορτώθηκε (όλες οι διαδρομές είναι το ίδιο index.html).
+  // Ο browser κρατά και δικό του αντίγραφο της σελίδας, που το θεωρεί φρέσκο για ώρες ή μέρες. Γι' αυτό no-cache,
+  // και με τη διεύθυνση αντί για το event.request: εκείνο ο Chrome μπορεί να το έχει ήδη απαντήσει από το αντίγραφό
+  // του, όσο ξεκινούσε ο service worker.
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request, { cache: "no-cache" }).then((res) => {
-        if (res.ok && url.pathname === "/") {
+      fetch(url, { cache: "no-cache", redirect: "manual" }).then((res) => {
+        if (res.ok && res.headers.get("content-type")?.startsWith("text/html")) {
           const clone = res.clone();
           caches.open(CACHE).then((cache) => cache.put("/", clone));
         }

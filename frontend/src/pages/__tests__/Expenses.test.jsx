@@ -4,7 +4,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, delay, http } from "msw";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { Toaster } from "@/components/ui/sonner";
 import Expenses from "@/pages/Expenses";
@@ -28,9 +28,9 @@ beforeEach(() => {
   render(<><Expenses /><Toaster /></>);
 });
 
-async function openNewExpense(user) {
+async function openNewExpense(user, vendor = "ΟΤΕ") {
   await user.click(await screen.findByTestId("new-expense-button"));
-  await user.type(await screen.findByTestId("expense-vendor-input"), "ΟΤΕ");
+  await user.type(await screen.findByTestId("expense-vendor-input"), vendor);
 }
 
 describe("Δαπάνες", () => {
@@ -40,6 +40,41 @@ describe("Δαπάνες", () => {
     await user.dblClick(screen.getByTestId("save-expense-button"));
     await waitFor(() => expect(screen.queryByTestId("save-expense-button")).not.toBeInTheDocument());
     expect(sent.map((e) => e.vendor)).toEqual(["ΟΤΕ"]);
+  });
+
+  it("κλικ στην «Αποθήκευση» όσο σβήνει το παράθυρο δεν ξαναστέλνει τη δαπάνη", async () => {
+    // Στο jsdom το παράθυρο χάνεται αμέσως, γιατί δεν υπάρχουν animations. Δηλώνουμε ένα, ώστε να μείνει όπως στον browser.
+    const styles = window.getComputedStyle;
+    const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, ...rest) =>
+      Object.defineProperty(styles.call(window, el, ...rest), "animationName", { get: () => (el.dataset?.state === "closed" ? "exit" : "none") }));
+    onTestFinished(() => spy.mockRestore());
+    const user = userEvent.setup();
+    await openNewExpense(user);
+    await user.click(screen.getByTestId("save-expense-button"));
+    await screen.findByText("Το έξοδο καταχωρήθηκε");
+    await user.click(screen.getByTestId("save-expense-button"));
+    await delay(100);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("αποθήκευση που άργησε δεν κλείνει το παράθυρο της επόμενης δαπάνης", async () => {
+    let answer;
+    const answered = new Promise((resolve) => { answer = resolve; });
+    server.use(http.post(`${API}/expenses`, async ({ request }) => {
+      sent.push(await request.json());
+      await answered;
+      return HttpResponse.json({ ...SAVED, id: "2" });
+    }, { once: true }));
+    const user = userEvent.setup();
+    await openNewExpense(user, "ΔΕΗ");
+    await user.click(screen.getByTestId("save-expense-button"));
+    await user.click(screen.getByRole("button", { name: "Ακύρωση" }));
+    await openNewExpense(user, "ΟΤΕ");
+    answer();
+    await screen.findByText("Το έξοδο καταχωρήθηκε");
+    expect(screen.getByTestId("expense-vendor-input")).toHaveValue("ΟΤΕ");
+    await user.click(screen.getByTestId("save-expense-button"));
+    await waitFor(() => expect(sent.map((e) => e.vendor)).toEqual(["ΔΕΗ", "ΟΤΕ"]));
   });
 
   it("αν αποτύχει η αποθήκευση, η φόρμα μένει ανοιχτή και ξαναστέλνεται", async () => {

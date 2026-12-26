@@ -8,8 +8,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const ORIGIN = "https://nomos.example";
 let worker, network, stored, browserCopy;
 
-// Ο πραγματικός service worker με ψεύτικο δίκτυο (null = χωρίς σύνδεση) και ψεύτικη cache. Το browserCopy
-// είναι το αντίγραφο που κρατά ο ίδιος ο browser και το προτιμά, αν δεν του ζητηθεί ρητά έλεγχος στον server.
+// Ο πραγματικός service worker με ψεύτικο δίκτυο (null = χωρίς σύνδεση) και ψεύτικη cache. Το browserCopy είναι
+// το αντίγραφο που κρατά ο ίδιος ο browser: το δίνει όταν δεν του ζητηθεί έλεγχος στον server, και πάντα για το
+// ίδιο το αίτημα της σελίδας, γιατί ο Chrome το απαντά πριν ξεκινήσει ο service worker.
 beforeEach(() => {
   worker = {};
   network = {};
@@ -22,9 +23,10 @@ beforeEach(() => {
   };
   const fetch = async (request, init) => {
     const copy = browserCopy[path(request)];
-    if (copy && init?.cache !== "no-cache") return new Response(copy);
+    if (copy && (request.mode === "navigate" || init?.cache !== "no-cache")) return new Response(copy);
     if (!network) throw new TypeError("Failed to fetch");
-    return new Response(network[path(request)] ?? network["/"]);
+    const type = path(request).endsWith(".png") ? "image/png" : "text/html";
+    return new Response(network[path(request)] ?? network["/"], { headers: { "content-type": type } });
   };
   const self = { location: { origin: ORIGIN }, addEventListener: (type, handler) => { worker[type] = handler; } };
   new Function("self", "caches", "fetch", readFileSync("public/service-worker.js", "utf8"))(self, caches, fetch);
@@ -46,13 +48,14 @@ describe("Service worker", () => {
     expect(await load("/invoices")).toBe("νέα οθόνη");
   });
 
-  it("χωρίς σύνδεση δείχνει την τελευταία έκδοση που φορτώθηκε", async () => {
+  it("χωρίς σύνδεση δείχνει την τελευταία έκδοση που φορτώθηκε, από όποια διαδρομή κι αν άνοιξε", async () => {
     stored.set("/", "παλιά οθόνη");
-    network["/"] = "νέα οθόνη";
-    await load("/");
+    network = { "/": "νέα οθόνη", "/nomos-logo.png": "εικόνα" };
+    await load("/invoices");
     await vi.waitFor(() => expect(stored.get("/")).toBe("νέα οθόνη"));
+    await load("/nomos-logo.png");
     network = null;
-    expect(await load("/invoices")).toBe("νέα οθόνη");
+    expect(await load("/pocket")).toBe("νέα οθόνη");
   });
 
   it("δεν αγγίζει το API ούτε τον σύνδεσμο του πελάτη, που έχει το token μέσα στη διαδρομή", async () => {
