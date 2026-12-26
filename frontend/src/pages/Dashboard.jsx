@@ -39,9 +39,17 @@ function StatCard({ label, value, icon: Icon, testid, tone = "default", hint }) 
   );
 }
 
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+// Ένας proxy ή το SPA fallback μπορεί να απαντήσει 200 με HTML αντί για JSON: το axios τότε δίνει
+// string και κάθε `data.recent_invoices.length` θα έριχνε σφάλμα (λευκή οθόνη). Ελέγχουμε το σχήμα.
+const isSummary = (d) =>
+  isObject(d) && Array.isArray(d.recent_invoices) && Array.isArray(d.recent_expenses) && Array.isArray(d.chart_data);
+
 export default function Dashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const { oneScreen } = useViewMode();
   const navigate = useNavigate();
 
@@ -50,19 +58,38 @@ export default function Dashboard() {
   useEffect(() => {
     // First-time onboarding check
     axios.get(`${API}/settings`).then((r) => {
-      if (r.data && r.data.onboarding_completed === false) {
+      if (isObject(r.data) && r.data.onboarding_completed === false) {
         navigate("/onboarding", { replace: true });
       }
     }).catch(() => {});
-    axios.get(`${API}/automation/status`).then((r) => setAutopilot(r.data)).catch(() => {});
+    axios.get(`${API}/automation/status`).then((r) => setAutopilot(isObject(r.data) ? r.data : null)).catch(() => {});
     axios.get(`${API}/dashboard/summary`)
-      .then((res) => setData(res.data))
-      .catch((e) => toast.error(errMsg(e)))
+      .then((res) => {
+        if (isSummary(res.data)) {
+          setData(res.data);
+        } else {
+          setFailed(true);
+          toast.error("Ο server απάντησε με μη έγκυρα δεδομένα. Δοκιμάστε ξανά ή ελέγξτε ότι το backend τρέχει.");
+        }
+      })
+      .catch((e) => { setFailed(true); toast.error(errMsg(e)); })
       .finally(() => setLoading(false));
   }, [navigate]);
 
-  if (loading || !data) {
+  if (loading) {
     return <div className="animate-pulse text-muted-foreground" data-testid="dashboard-loading">Φόρτωση...</div>;
+  }
+
+  if (failed || !data) {
+    return (
+      <div className="lux-card p-6 space-y-3" data-testid="dashboard-error">
+        <h1 className="font-brand text-2xl font-bold">Δεν φορτώθηκε ο Πίνακας Ελέγχου</h1>
+        <p className="text-sm text-muted-foreground">Τα δεδομένα δεν μπόρεσαν να φορτωθούν από τον server.</p>
+        <button type="button" className="underline underline-offset-4 text-sm" onClick={() => window.location.reload()}>
+          Δοκιμάστε ξανά
+        </button>
+      </div>
+    );
   }
 
   if (oneScreen) return <OneScreenDashboard data={data} />;
