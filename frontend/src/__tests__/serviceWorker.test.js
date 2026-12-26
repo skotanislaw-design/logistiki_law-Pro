@@ -6,19 +6,23 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ORIGIN = "https://nomos.example";
-let worker, network, stored;
+let worker, network, stored, browserCopy;
 
-// Ο πραγματικός service worker με ψεύτικο δίκτυο (null = χωρίς σύνδεση) και ψεύτικη cache.
+// Ο πραγματικός service worker με ψεύτικο δίκτυο (null = χωρίς σύνδεση) και ψεύτικη cache. Το browserCopy
+// είναι το αντίγραφο που κρατά ο ίδιος ο browser και το προτιμά, αν δεν του ζητηθεί ρητά έλεγχος στον server.
 beforeEach(() => {
   worker = {};
   network = {};
   stored = new Map();
+  browserCopy = {};
   const path = (request) => new URL(request.url ?? request, ORIGIN).pathname;
   const caches = {
     open: async () => ({ put: async (request, res) => { stored.set(path(request), await res.text()); } }),
     match: async (request) => (stored.has(path(request)) ? new Response(stored.get(path(request))) : undefined),
   };
-  const fetch = async (request) => {
+  const fetch = async (request, init) => {
+    const copy = browserCopy[path(request)];
+    if (copy && init?.cache !== "no-cache") return new Response(copy);
     if (!network) throw new TypeError("Failed to fetch");
     return new Response(network[path(request)] ?? network["/"]);
   };
@@ -36,6 +40,7 @@ async function load(path, mode = "navigate") {
 describe("Service worker", () => {
   it("δείχνει τη νέα έκδοση από την πρώτη φόρτωση μετά την αναβάθμιση", async () => {
     stored.set("/", "παλιά οθόνη").set("/invoices", "παλιά οθόνη");
+    browserCopy = { "/": "παλιά οθόνη", "/invoices": "παλιά οθόνη" };
     network["/"] = "νέα οθόνη";
     expect(await load("/")).toBe("νέα οθόνη");
     expect(await load("/invoices")).toBe("νέα οθόνη");

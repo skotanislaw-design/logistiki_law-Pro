@@ -32,10 +32,11 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/portal/") || url.pathname.startsWith("/stripe/")) {
     return;
   }
-  // Σελίδες: πρώτα το δίκτυο· χωρίς σύνδεση, το τελευταίο κέλυφος που φορτώθηκε
+  // Σελίδες: πρώτα το δίκτυο· χωρίς σύνδεση, το τελευταίο κέλυφος που φορτώθηκε.
+  // no-cache: ο browser κρατά και δικό του αντίγραφο της σελίδας, που αλλιώς το θεωρεί φρέσκο για ώρες ή μέρες.
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request).then((res) => {
+      fetch(event.request, { cache: "no-cache" }).then((res) => {
         if (res.ok && url.pathname === "/") {
           const clone = res.clone();
           caches.open(CACHE).then((cache) => cache.put("/", clone));
