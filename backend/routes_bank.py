@@ -292,6 +292,10 @@ async def reconcile(tx_id: str, invoice_id: str = "", ignore: bool = False, user
         raise HTTPException(status_code=404, detail="Το τιμολόγιο δεν βρέθηκε")
     if not inv:
         raise HTTPException(status_code=404, detail="Το τιμολόγιο δεν βρέθηκε")
+    if float(tx.get("amount") or 0) <= 0:
+        raise HTTPException(status_code=400, detail="Μόνο εισπράξεις (θετικό ποσό) συνδέονται με τιμολόγιο.")
+    if inv.get("status") not in ("issued", "paid"):
+        raise HTTPException(status_code=400, detail="Μόνο εκδοθέντα τιμολόγια συνδέονται με τραπεζική κίνηση.")
 
     await db.bank_transactions.update_one(
         tenant_query(user, {"_id": ObjectId(tx_id)}),
@@ -302,10 +306,24 @@ async def reconcile(tx_id: str, invoice_id: str = "", ignore: bool = False, user
             "match_confidence": 100,
         }},
     )
-    # Auto-mark το τιμολόγιο ως εξοφλημένο αν είναι σε issued
-    from invoice_services import mark_paid
-    await mark_paid(firm_id_for(user), invoice_id, paid_via="bank_manual")
-    return {"message": "Συνδέθηκε και το τιμολόγιο σημειώθηκε ως εξοφλημένο."}
+    if inv.get("status") == "paid":
+        return {"message": "Συνδέθηκε. Το τιμολόγιο ήταν ήδη εξοφλημένο.", "invoice_paid": True, "remaining": 0.0}
+    # Εξόφληση μόνο όταν οι συνδεδεμένες καταθέσεις καλύπτουν το πληρωτέο (μετά την
+    # παρακράτηση). Η μερική κατάθεση συνδέεται, αλλά το τιμολόγιο μένει ανοιχτό.
+    from invoice_services import mark_paid, payable_amount
+    firm_id = firm_id_for(user)
+    settings = await db.settings.find_one(tenant_query(user)) or {}
+    payable, _ = await payable_amount(firm_id, inv, settings)
+    linked = await db.bank_transactions.find(tenant_query(user, {
+        "matched_invoice_id": invoice_id,
+        "match_status": {"$in": ["manual_matched", "auto_confirmed"]},
+    })).to_list(1000)
+    remaining = round(payable - sum(float(t.get("amount") or 0) for t in linked), 2)
+    if remaining > 0:
+        return {"message": f"Συνδέθηκε ως μερική πληρωμή. Το τιμολόγιο μένει ανοιχτό· υπόλοιπο {remaining:.2f} €.",
+                "invoice_paid": False, "remaining": remaining}
+    await mark_paid(firm_id, invoice_id, paid_via="bank_manual")
+    return {"message": "Συνδέθηκε και το τιμολόγιο σημειώθηκε ως εξοφλημένο.", "invoice_paid": True, "remaining": 0.0}
 
 
 @router.post("/confirm-auto-matches")

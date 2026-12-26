@@ -4,6 +4,7 @@ Every function here works on raw Mongo documents and never depends on a request,
 so the same code path runs whether a human clicked a button or the scheduler
 decided it was time.
 """
+import math
 import os
 import logging
 from datetime import datetime, timedelta, timezone, date as _date
@@ -339,11 +340,13 @@ async def build_credit_note(firm_id: str, invoice: dict, user_email: str,
                             reason: str = "", amount: float | None = None) -> dict:
     """Δημιουργεί πιστωτικό τιμολόγιο συσχετιζόμενο με το αρχικό.
 
-    Πλήρες πιστωτικό από προεπιλογή· με ``amount`` γίνεται μερικό (η καθαρή αξία
-    κατανέμεται στο πρώτο συντελεστή ΦΠΑ του αρχικού).
+    Πλήρες πιστωτικό από προεπιλογή· με ``amount`` γίνεται μερικό. Το ``amount`` είναι
+    καθαρή αξία και δεν ξεπερνά την καθαρή αξία του αρχικού. Καλύπτει τους συντελεστές
+    ΦΠΑ με τη σειρά του αρχικού, τον καθένα έως τη δική του βάση, ώστε ούτε ο ΦΠΑ που
+    πιστώνεται να ξεπερνά αυτόν που χρεώθηκε.
     """
     from models import Invoice, InvoiceLineItem
-    from tax_utils import calculate_invoice_totals
+    from tax_utils import calculate_invoice_totals, compute_line_values, _money
     from routes_invoices import _next_invoice_number
 
     if invoice.get("mydata_status") != "synced" or not invoice.get("mydata_mark"):
@@ -369,9 +372,25 @@ async def build_credit_note(firm_id: str, invoice: dict, user_email: str,
             for ln in original_lines
         ]
     else:
-        rate = int(original_lines[0].get("vat_rate", 24)) if original_lines else 24
-        lines = [InvoiceLineItem(description=f"Μερική πίστωση τιμολογίου {invoice.get('number')}",
-                                 quantity=1, unit_price=-abs(float(amount)), vat_rate=rate)]
+        if not math.isfinite(float(amount)) or _money(amount) <= 0:
+            raise InvoiceWorkflowError("Το ποσό της πίστωσης πρέπει να είναι θετικό.")
+        bases: dict = {}
+        for value in compute_line_values(original_lines):
+            bases[value["rate"]] = bases.get(value["rate"], 0) + value["net"]
+        left, available = _money(amount), sum(bases.values())
+        if left > available:
+            raise InvoiceWorkflowError(
+                f"Η πίστωση ({left:.2f} €) ξεπερνά την καθαρή αξία του τιμολογίου ({available:.2f} €). "
+                "Το ποσό δίνεται χωρίς ΦΠΑ."
+            )
+        lines = []
+        for rate, base in bases.items():
+            part = min(left, base)
+            if part <= 0:
+                continue
+            lines.append(InvoiceLineItem(description=f"Μερική πίστωση τιμολογίου {invoice.get('number')}",
+                                         quantity=1, unit_price=-float(part), vat_rate=int(rate)))
+            left -= part
     if not lines:
         raise InvoiceWorkflowError("Το αρχικό τιμολόγιο δεν έχει γραμμές για πίστωση.")
 
